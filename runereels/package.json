@@ -1,0 +1,61 @@
+{
+  "name": "rune-reels",
+  "productName": "Rune Reels",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Slot makinesiyle ordu kurulan roguelite savunma oyunu (three.js + Electron)",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "desktop": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win --x64",
+    "dist:mac": "vite build && electron-builder --mac --universal",
+    "dist:linux": "vite build && electron-builder --linux"
+  },
+  "build": {
+    "appId": "com.runereels.game",
+    "productName": "Rune Reels",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "dir",
+        "zip"
+      ],
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dir",
+        "zip"
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png",
+      "hardenedRuntime": true
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    },
+    "electronLanguages": [
+      "en-US",
+      "tr"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "vite": "^8.4.0",
+    "three": "^0.187.0"
+  },
+  "author": "Umut KINIK"
+}

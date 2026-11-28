@@ -1,0 +1,42 @@
+# Rune Reels masaüstü paketleri (imzasız deneme) — Actions sekmesinden elle başlatılır.
+name: Rune Reels masaüstü
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            cmd: npx electron-builder --win --x64
+          - os: macos-latest
+            cmd: npx electron-builder --mac --universal
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            runereels
+            web/public
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: runereels/package-lock.json
+      - run: npm ci
+        working-directory: runereels
+      - run: npx vite build
+        working-directory: runereels
+      - run: ${{ matrix.cmd }}
+        working-directory: runereels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rune-reels-${{ runner.os }}
+          path: runereels/release/*.zip
