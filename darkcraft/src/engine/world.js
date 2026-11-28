@@ -182,15 +182,20 @@ function grassBladeGeometry() {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.9 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uSat: { value: 1.08 } },
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 1.25 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uSat: { value: 0.78 }, uTime: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uVignette, uDamage, uFlash, uSat; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uVignette, uDamage, uFlash, uSat, uTime; varying vec2 vUv;
+    float h12(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       c.rgb = mix(vec3(l), c.rgb, uSat);
+      // karanlık gotik ton: gölgeler soğuk-kahve, parlaklar sıcak; hafif kontrast
+      c.rgb = mix(c.rgb * vec3(0.92, 0.86, 0.82), c.rgb * vec3(1.06, 0.98, 0.88), smoothstep(0.05, 0.6, l));
+      c.rgb = (c.rgb - 0.5) * 1.06 + 0.5;
+      c.rgb += (h12(vUv * 1000.0 + uTime) - 0.5) * 0.035; // film grenı
       c.rgb *= 1.0 - uVignette * smoothstep(0.12, 0.62, r2);
       c.rgb += vec3(0.9, 0.05, 0.02) * uDamage * smoothstep(0.08, 0.5, r2) * 1.6;
       c.rgb += vec3(0.75, 0.82, 1.0) * uFlash;
@@ -216,7 +221,7 @@ export class World {
     r.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 900);
+    this.camera = new THREE.PerspectiveCamera(28, 1, 0.5, 900); // dar açı: izometriğe yakın 3/4 görünüm
     this.camera.position.set(0, 22, 18);
 
     const c = this.controls = new OrbitControls(this.camera, canvas);
@@ -304,7 +309,7 @@ export class World {
     this.camera.updateProjectionMatrix();
     if (this.composer) { this.composer.setPixelRatio(pr); this.composer.setSize(w, h); }
     // Tüm savaş alanını kadraja sığdıran mesafe
-    const tv = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const tv = Math.tan(THREE.MathUtils.degToRad(28 / 2)); // genel bakış açısına göre (FPS açısı değil)
     this.fitDist = Math.max(15.8 / (tv * this.camera.aspect), 9.6 / tv);
     this.controls.minDistance = 9; this.controls.maxDistance = this.fitDist * 1.3;
     this.viewH = h * pr;
@@ -721,7 +726,7 @@ export class World {
 
   update(dt, time) {
     this.uTime.value = time;
-    this.controls.update();
+    if (!this.fps) this.controls.update();
     this.damage = Math.max(0, this.damage - dt * 1.6);
     this.flashAmt = Math.max(0, this.flashAmt - dt * 5);
     this.shake = Math.max(0, this.shake - dt * 0.75);
@@ -735,6 +740,7 @@ export class World {
     if (this.composer) {
       this.grade.uniforms.uDamage.value = this.damage;
       this.grade.uniforms.uFlash.value = this.flashAmt;
+      this.grade.uniforms.uTime.value = this.uTime.value % 100;
       this.composer.render();
     } else this.renderer.render(this.scene, cam);
     cam.position.copy(o);

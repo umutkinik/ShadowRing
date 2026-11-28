@@ -1,4 +1,4 @@
-# Rune Reels (TR: Rün Çarkı)
+# DarkCraft
 
 Slot makinesiyle ordu kurulan roguelite savunma oyunu. three.js ile yazılır, Electron ile
 Windows / macOS masaüstü uygulaması olarak paketlenir (Steam hedefi).
@@ -12,12 +12,15 @@ Ad geçicidir: `src/data.js` → `GAME_NAME`, `index.html` başlığı ve `packa
 - Rünlere dokunup saklayabilir, kalanları yeniden çevirebilirsin (savaş başına 2 hak, sonrası altınla).
 - 3 aynı birlik birleşip bir üst yıldıza (★2, ★3) çıkar. Ordu sınırı 12.
 - Ordu kalenin önünde dizilir, Boşluk dalgaları otomatik savaşla karşılanır. Sızan düşmanlar kaleye vurur.
+- Savaş başlayınca oyuncu **birinci şahıs komutan** olarak sahaya iner: WASD yürü, fare bak, sol tık kılıç,
+  sağ tık ateş topu, E şok dalgası, Shift koş. V tuşu taktik (yukarıdan) görünüme geçirir. Komutan düşerse
+  6 saniye sonra kalede yeniden doğar.
 - Savaş sonrası: 3 ödülden biri (yeni rün, kalıntı, arınma) + tüccar. 12 savaş, 3 perde, her perde sonunda boss.
 
 ## Geliştirme
 
 ```bash
-cd runereels
+cd darkcraft
 npm install
 npm run dev        # tarayıcıda: http://localhost:5173
 npm run desktop    # Electron penceresinde
@@ -33,7 +36,7 @@ npm run dist:win   # release/win-unpacked + zip (Windows, Mac veya Linux'tan ür
 npm run dist:mac   # release/mac-universal + zip (yalnızca Mac'te)
 ```
 
-GitHub'da Actions → "Rune Reels masaüstü" → Run workflow: Windows ve macOS paketlerini üretip
+GitHub'da Actions → "DarkCraft masaüstü" → Run workflow: Windows ve macOS paketlerini üretip
 çalıştırma sayfasına indirilebilir dosya olarak ekler (imzasız deneme paketleri).
 
 ### macOS imzalama
@@ -55,5 +58,6 @@ APPLE_ID=... APPLE_APP_SPECIFIC_PASSWORD=... APPLE_TEAM_ID=... npm run dist:mac
 
 ## Durum
 
-İlk oynanabilir sürüm. Eksikler: Steam entegrasyonu, kayıtlı sefer (yarıda bırakıp devam), ayrıntılı
+İlk oynanabilir sürüm. Kahramanlar boss'ların iskelet yürüyüşünü paylaşır; iskeletsiz düşmanların bacak/kanat
+hareketi gölgelendiricide üretilir (daha doğal sonuç için bu modellerin rig'lenmesi gerekir). Eksikler: Steam entegrasyonu, kayıtlı sefer (yarıda bırakıp devam), ayrıntılı
 ayarlar (ses seviyeleri, tuş atamaları), oyun kumandası desteği, daha fazla düşman/kalıntı/olay çeşitliliği.

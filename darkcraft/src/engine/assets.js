@@ -12,7 +12,7 @@ const texLoader = new THREE.TextureLoader();
 const models = new Map(); // name -> { scene, animations, size, min, center }
 const pending = new Map();
 
-const GLOWING = new Set(['act3_spire', 'act3_rocks', 'tier3_base', 'void_spawn', 'morwen', 'zarok', 'sky_terror']);
+const GLOWING = new Set(['act3_spire', 'act3_rocks', 'tier3_base', 'void_spawn', 'morwen', 'zarok']);
 function prepare(gltf, name) {
   let skinned = false;
   gltf.scene.traverse(o => { if (o.isSkinnedMesh) skinned = true; });

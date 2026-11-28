@@ -2,24 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { instantiate, getModel } from './engine/assets.js';
 import { UNITS, ENEMIES, STAR_MULT } from './data.js';
+import { heroWalkClip, inPlace, rigMaterials, GAIT } from './anim.js';
+import { VFX } from './vfx.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function disposeSkinned(obj) { obj.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
-
-/** Yürüyüş klibindeki kök ilerlemesini sabitle — model yerinde yürüsün, konumu kod sürsün. */
-const inPlaceCache = new Map();
-function inPlace(clip) {
-  if (inPlaceCache.has(clip)) return inPlaceCache.get(clip);
-  const c = clip.clone();
-  for (const t of c.tracks) {
-    if (!t.name.endsWith('.position')) continue;
-    for (let i = 3; i < t.values.length; i += 3) { t.values[i] = t.values[0]; t.values[i + 2] = t.values[2]; }
-  }
-  inPlaceCache.set(clip, c);
-  return c;
-}
 
 // ---------- mermiler ----------
 function colored(geo, hex) {
@@ -92,11 +81,14 @@ class Hero {
     this.obj.position.copy(this.pos);
     this.obj.rotation.y = Math.PI / 2 + b.faceYaw;
     const md = getModel(unit.hero), atk = getModel(unit.hero + '_attack');
+    this.rig = rigMaterials(this.obj, 0);
     this.mixer = new THREE.AnimationMixer(this.obj.userData.inner);
     this.idle = this.mixer.clipAction(md.animations[0]); this.idle.play();
+    this.walkA = this.mixer.clipAction(heroWalkClip()); this.walkA.setEffectiveWeight(0); this.walkA.play();
+    this.walkA.time = Math.random() * 1;
     this.mixer.update(Math.random() * 3);
     if (atk?.animations[0]) { this.attack = this.mixer.clipAction(atk.animations[0]); this.attack.setEffectiveWeight(0); this.attack.play(); }
-    this.atkT = 0;
+    this.atkT = 0; this.wW = 0; this.aW = 0;
     if (star > 1) { // yıldız halkası
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.55, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(star === 2 ? 0xffc94a : 0xc77dff).multiplyScalar(2.2), transparent: true, opacity: 0.8, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.userData.ownGeo = true;
@@ -168,23 +160,27 @@ class Hero {
     }
     this.pos.y = b.world.heightAt(this.pos.x, this.pos.z);
     this.obj.position.copy(this.pos);
-    this.obj.userData.inner.position.y = this.innerY ??= this.obj.userData.inner.position.y;
-    if (this.walk) this.obj.userData.inner.position.y = this.innerY + Math.abs(Math.sin(b.time * 11)) * 0.07;
     this.atkT -= dt;
-    if (this.attack) {
-      const w = this.attack.getEffectiveWeight(), tw = this.atkT > 0 ? 1 : 0, nw = w + Math.sign(tw - w) * Math.min(Math.abs(tw - w), dt * 6);
-      this.attack.setEffectiveWeight(nw); this.idle.setEffectiveWeight(1 - nw); this.attack.timeScale = 1.6;
-    }
+    // idle / yürüyüş / saldırı karışımı (yumuşak geçiş)
+    const step = (v, to, r) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt * r);
+    this.aW = step(this.aW, this.attack && this.atkT > 0 ? 1 : 0, 7);
+    this.wW = step(this.wW, this.walk ? 1 : 0, 6);
+    const w = this.wW * (1 - this.aW);
+    if (this.attack) { this.attack.setEffectiveWeight(this.aW); this.attack.timeScale = 1.6; }
+    this.walkA.setEffectiveWeight(w); this.walkA.timeScale = 1.15 * this.def.speed / 2.4;
+    this.idle.setEffectiveWeight(Math.max(0, 1 - this.aW - w));
+    this.rig.uHit.value = Math.max(0, this.rig.uHit.value - dt * 7);
     this.mixer.update(dt);
   }
 
   damage(n) {
     if (!this.alive) return;
     this.hp -= n;
+    this.rig.uHitCol.value.setRGB(0.9, 0.15, 0.08); this.rig.uHit.value = 0.8;
     if (this.hp <= 0) this.b.heroDied(this);
   }
 
-  dispose() { this.bar.dispose(); this.b.scene.remove(this.obj); disposeSkinned(this.obj); if (this.ring) this.ring.geometry.dispose(); }
+  dispose() { this.bar.dispose(); this.b.scene.remove(this.obj); disposeSkinned(this.obj); this.rig.dispose(); if (this.ring) this.ring.geometry.dispose(); }
 }
 
 // ---------- düşman ----------
@@ -206,6 +202,10 @@ class Enemy {
       this.walkAct = this.mixer.clipAction(inPlace(m.animations[0]));
       this.walkAct.timeScale = THREE.MathUtils.clamp(def.speed / 1.6, 0.6, 1.3); this.walkAct.play();
     }
+    this.gait = this.mixer ? 0 : (GAIT[def.id] || 1);
+    this.rig = rigMaterials(this.obj, this.gait);
+    // adım uzunluğu ≈ boyun %75'i → hız ile senkron bacak frekansı (kayma olmasın)
+    this.stride = Math.max(0.5, this.height * (def.id === 'wolfrider' ? 0.9 : 0.75));
     this.heavy = (def.boss || def.elite) && !this.mixer;
     this.bar = new Bar(b.hud, def.boss ? 2.4 : def.elite ? 1.6 : 0.95, 'enemy');
     b.scene.add(this.obj);
@@ -236,7 +236,7 @@ class Enemy {
     let foe = null;
     if (!def.flying) {
       let best = def.range + 0.35;
-      for (const h of b.heroes) {
+      for (const h of b.targets()) {
         if (!h.alive) continue;
         let d = d2(h.pos, this.pos);
         if (h.def.taunt && d < 3.2) d -= 1.5; // Baldric dikkati çeker
@@ -249,9 +249,11 @@ class Enemy {
       this.obj.rotation.y += a * Math.min(1, dt * 8);
       if (this.cd <= 0) {
         this.cd = 1 / def.rate;
-        foe.damage(this.dmg);
-        b.fx.burst(foe.center(V), 0xff6a4a, { count: def.boss ? 16 : 6, speed: 2.5, size: def.boss ? 0.3 : 0.14, life: 0.3 });
-        if (def.boss || def.elite) { b.world.shake = Math.max(b.world.shake, 0.18); b.audio.play('hit', 0.5, 0.5); }
+        foe.damage(this.dmg, this);
+        const big = def.boss || def.elite, at = foe.center(V);
+        b.vfx.impact(at, 0xff5a3a, { heavy: big, gore: 0x9a1010, light: big });
+        b.vfx.slash(at, foe.pos.x - this.pos.x, foe.pos.z - this.pos.z, 0xff4a2a, big ? 1.8 : 1, 0.2);
+        if (big) { b.world.shake = Math.max(b.world.shake, 0.25); b.audio.play('hit', 0.6, 0.5); b.vfx.ring(foe.pos, 0xff6a2a, 2.6, 0.45); }
         this.lunge = 0.25;
       }
     } else {
@@ -259,18 +261,24 @@ class Enemy {
       this.dist += sp * dt; moving = true;
       this.place(dt);
     }
-    if (this.lunge > 0) { this.lunge -= dt; this.inner.position.z = Math.sin((0.25 - this.lunge) / 0.25 * Math.PI) * 0.25; }
+    if (this.lunge > 0) { this.lunge -= dt; this.inner.position.z = Math.sin((0.25 - this.lunge) / 0.25 * Math.PI) * 0.3; }
     if (this.spawnT < 1) { this.spawnT = Math.min(1, this.spawnT + dt * 2.6); this.obj.scale.setScalar(this.spawnT * (2 - this.spawnT)); }
-    if (this.mixer) this.mixer.update(dt * (moving ? this.slowF : 0.35));
+    const sp = moving ? def.speed * this.slowF : 0, R = this.rig;
+    R.uHit.value = Math.max(0, R.uHit.value - dt * 9);
+    if (this.mixer) this.mixer.update(dt * (moving ? this.slowF : 0.25));
     else {
-      const rate = this.heavy ? 2.4 : def.flying ? 3 : 4 + def.speed * 2.5, t = b.time * rate * (moving ? 1 : 0.4) + this.phase, inner = this.inner;
-      if (def.flying) { inner.rotation.z = Math.sin(t * 0.6) * 0.22; inner.rotation.x = Math.sin(t * 0.45) * 0.1; }
+      // gölgelendiricide yürüyüş: faz hızla orantılı, durunca bacaklar toparlanır
+      R.uAmp.value += ((moving ? 1 : 0) - R.uAmp.value) * Math.min(1, dt * 6);
+      R.uPhase.value += def.flying ? dt * 9 : (sp / this.stride) * Math.PI * 2 * dt + (moving ? 0 : dt * 0.6);
+      const inner = this.inner, ph = R.uPhase.value;
+      if (def.flying) { inner.position.y = this.innerY - Math.sin(ph) * 0.12 * this.height; inner.rotation.z = Math.sin(b.time * 0.9 + this.phase) * 0.12; }
       else {
-        inner.rotation.z = Math.sin(t) * (this.heavy ? 0.075 : 0.1) * (moving ? 1 : 0.3);
-        inner.position.y = this.innerY + Math.abs(Math.sin(t)) * (this.heavy ? 0.16 : 0.08) * (this.height / 1.6) * (moving ? 1 : 0.2);
+        inner.position.y = this.innerY + Math.abs(Math.sin(ph)) * 0.045 * this.height * R.uAmp.value;
+        inner.rotation.z = Math.sin(ph) * 0.035 * R.uAmp.value;
+        inner.rotation.x = 0.06 * R.uAmp.value;
         if (this.heavy && moving) {
           this.stepT -= dt;
-          if (this.stepT <= 0) { this.stepT = Math.PI / rate; b.fx.burst(V.copy(this.pos).setY(this.pos.y + 0.15), 0x8c7f66, { count: 7, speed: 1.4, size: 0.5, life: 0.8, gravity: -0.2, smoke: true, alpha: 0.5 }); b.world.shake = Math.max(b.world.shake, 0.08); }
+          if (this.stepT <= 0) { this.stepT = Math.PI / Math.max(0.5, (sp / this.stride) * Math.PI * 2); b.fx.burst(V.copy(this.pos).setY(this.pos.y + 0.15), 0x8c7f66, { count: 9, speed: 1.6, size: 0.55, life: 0.9, gravity: -0.2, smoke: true, alpha: 0.5 }); b.world.shake = Math.max(b.world.shake, 0.12); }
         }
       }
     }
@@ -278,13 +286,16 @@ class Enemy {
   }
 
   damage(n, type, pen = 0) {
-    if (!this.alive) return;
-    const armor = type === 'physical' ? this.def.armor * (1 - pen) : 0;
-    this.hp -= n * (1 - armor);
+    if (!this.alive) return 0;
+    const armor = type === 'physical' ? this.def.armor * (1 - pen) : 0, dealt = n * (1 - armor);
+    this.hp -= dealt;
+    this.rig.uHitCol.value.setRGB(0.95, 0.75, 0.55); this.rig.uHit.value = 0.85;
+    this.knock = 0.12;
     if (this.hp <= 0) this.b.kill(this);
+    return dealt;
   }
 
-  dispose() { this.bar.dispose(); this.b.scene.remove(this.obj); disposeSkinned(this.obj); }
+  dispose() { this.bar.dispose(); this.b.scene.remove(this.obj); disposeSkinned(this.obj); this.rig.dispose(); }
 }
 
 // ---------- savaş ----------
@@ -295,7 +306,10 @@ export class Battle {
     this.heroes = []; this.enemies = []; this.dying = []; this.projectiles = []; this.bolts = [];
     this.time = 0; this.active = false; this.faceYaw = 0;
     this.boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 4, 6), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    this.vfx = new VFX(this.scene, fx);
+    this.player = null; // birinci şahıs komutan (varsa)
   }
+  targets() { return this.player && this.player.alive ? [...this.heroes, this.player] : this.heroes; }
 
   /** Ordu dizilişi: yolun kale ucunda; yakın dövüşçüler önde, menzilliler arkada. */
   formation(army) {
@@ -342,6 +356,7 @@ export class Battle {
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     for (const b of this.bolts) { this.scene.remove(b.mesh); b.mesh.geometry.dispose(); }
     this.enemies = []; this.dying = []; this.projectiles = []; this.bolts = []; this.boss = null;
+    this.vfx.clear();
   }
   clearAll() { this.clearEnemies(); for (const h of this.heroes) h.dispose(); this.heroes = []; this.active = false; }
 
@@ -359,11 +374,12 @@ export class Battle {
     const def = h.def;
     let dmg = h.dmg * this.auraFor(h), crit = false;
     if (def.crit && Math.random() < def.crit) { dmg *= 3; crit = true; }
-    const c = e.center(V);
-    if (def.poison) { e.poison = Math.min(6, e.poison + h.unit.star); e.poisonT = 5; }
-    this.fx.burst(c, def.color, { count: crit ? 16 : 8, speed: crit ? 4 : 2.6, size: 0.16, life: 0.28 });
-    if (crit) this.hooks.floatText?.(c, Math.round(dmg) + '!', 'crit');
-    this.audio.play('hit', 0.18, 0.85 + Math.random() * 0.4);
+    const c = e.center(V), heavy = crit || def.pen || h.unit.star > 1;
+    if (def.poison) { e.poison = Math.min(6, e.poison + h.unit.star); e.poisonT = 5; this.fx.burst(c, 0x55ff44, { count: 10, speed: 2, size: 0.25, life: 0.6, gravity: -1 }); }
+    this.vfx.slash(c, e.pos.x - h.pos.x, e.pos.z - h.pos.z, def.color, heavy ? 1.5 : 1.1);
+    this.vfx.impact(c, def.color, { heavy, gore: 0x5a1a7a, light: heavy });
+    if (crit) { this.hooks.floatText?.(c, Math.round(dmg) + '!', 'crit'); this.world.shake = Math.max(this.world.shake, 0.12); }
+    this.audio.play('hit', heavy ? 0.35 : 0.2, 0.8 + Math.random() * 0.4);
     e.damage(dmg, 'physical', def.pen || 0);
     if (!e.alive && def.goldOnKill) this.hooks.gold?.(def.goldOnKill, c);
   }
@@ -395,7 +411,8 @@ export class Battle {
       return false;
     }
     const h = p.hero, def = h.def, e = p.target, at = p.dest;
-    this.fx.burst(at, def.magic ? def.color : 0xffd9a0, { count: def.magic ? 12 : 6, speed: def.magic ? 3 : 2.2, size: def.magic ? 0.2 : 0.1, life: 0.35 });
+    if (def.magic) { this.vfx.blast(at, def.color, 0.7); this.audio.play('magic', 0.25, 1.3); }
+    else this.vfx.impact(at, 0xffd9a0, { gore: 0x5a1a7a, light: false });
     if (!e || !e.alive) return true;
     let dmg = p.dmg;
     if (def.airBonus && e.def.flying) dmg *= def.airBonus;
@@ -409,7 +426,7 @@ export class Battle {
         for (const o of this.enemies) { if (seen.has(o) || !o.alive) continue; const d = d2(o.pos, from.pos); if (d < nd) { nd = d; next = o; } }
         if (!next) break;
         const np = next.center(new THREE.Vector3());
-        this.lightning(fp, np, 0.03, 0.16, 0.5);
+        this.lightning(fp, np, 0.06, 0.2, 0.6); this.vfx.impact(np, def.color, { gore: 0x5a1a7a });
         seen.add(next); next.damage(cd, 'magic'); from = next; fp.copy(np); cd *= 0.6;
       }
     }
@@ -442,7 +459,9 @@ export class Battle {
     this.enemies.splice(this.enemies.indexOf(e), 1);
     const c = e.center(V), big = e.def.boss || e.def.elite;
     this.hooks.gold?.(e.def.gold, c);
-    this.fx.burst(c, 0x8c33d9, { count: big ? 60 : 16, speed: big ? 6 : 3.4, size: big ? 0.45 : 0.28, life: big ? 1 : 0.5, gravity: 1 });
+    this.fx.burst(c, 0x8c33d9, { count: big ? 70 : 22, speed: big ? 6 : 4, size: big ? 0.45 : 0.3, life: big ? 1 : 0.55, gravity: 1 });
+    this.fx.burst(c, 0x5a1a7a, { count: big ? 30 : 12, speed: 4, size: 0.14, life: 0.8, gravity: 12, up: 1, intensity: 0.8 });
+    this.vfx.ring(e.pos, 0x9a4dff, big ? 4 : 1.6, big ? 0.7 : 0.4);
     this.fx.burst(c, 0x1c1024, { count: big ? 20 : 5, speed: 1.5, size: big ? 1.3 : 0.6, life: 1.1, gravity: -0.6, smoke: true, alpha: 0.6 });
     if (big) { this.fx.flash(c, 0xb060ff, 70, 0.8, 16); this.world.shake = 0.6; }
     this.audio.play('die', big ? 0.9 : 0.3, 0.9 + Math.random() * 0.3);
@@ -480,10 +499,15 @@ export class Battle {
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.updateProjectile(this.projectiles[i], dt)) { this.scene.remove(this.projectiles[i].mesh); this.projectiles.splice(i, 1); }
     for (let i = this.dying.length - 1; i >= 0; i--) {
-      const e = this.dying[i]; e.deathT += dt * 3; const k = Math.max(0, 1 - e.deathT);
-      e.obj.scale.setScalar(k); e.obj.position.y -= dt * 0.8; e.obj.rotation.y += dt * 6;
-      if (k <= 0) { e.dispose(); this.dying.splice(i, 1); }
+      const e = this.dying[i]; e.deathT += dt;
+      const fall = Math.min(1, e.deathT / 0.35);
+      e.inner.rotation.x = -fall * fall * (e.def.flying ? 0.6 : 1.45);
+      if (e.def.flying) e.obj.position.y = Math.max(this.world.heightAt(e.pos.x, e.pos.z), e.obj.position.y - dt * 9);
+      if (e.deathT > 0.9) e.obj.position.y -= dt * 0.9;
+      if (e.rig) e.rig.uAmp.value *= 0.9;
+      if (e.deathT > 1.9) { e.dispose(); this.dying.splice(i, 1); }
     }
+    this.vfx.update(dt);
     for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t -= dt; if (b.t <= 0) { this.scene.remove(b.mesh); b.mesh.geometry.dispose(); this.bolts.splice(i, 1); } }
     const p = this.world.portalPos;
     if (p && Math.random() < dt * 12) this.fx.puff(V.set(p.x + (Math.random() - 0.5) * 2, p.y - 0.6 + Math.random() * 2, p.z + (Math.random() - 0.5) * 2), 0x8a3dff, 0.16, 1.1, { rise: 0.7, jitter: 0.5, intensity: 1.3 });

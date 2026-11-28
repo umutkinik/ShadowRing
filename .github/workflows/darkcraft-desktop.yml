@@ -1,5 +1,5 @@
-# Rune Reels masaüstü paketleri (imzasız deneme) — Actions sekmesinden elle başlatılır.
-name: Rune Reels masaüstü
+# DarkCraft masaüstü paketleri (imzasız deneme) — Actions sekmesinden elle başlatılır.
+name: DarkCraft masaüstü
 
 on:
   workflow_dispatch:
@@ -23,20 +23,20 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
-            runereels
+            darkcraft
             web/public
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: runereels/package-lock.json
+          cache-dependency-path: darkcraft/package-lock.json
       - run: npm ci
-        working-directory: runereels
+        working-directory: darkcraft
       - run: npx vite build
-        working-directory: runereels
+        working-directory: darkcraft
       - run: ${{ matrix.cmd }}
-        working-directory: runereels
+        working-directory: darkcraft
       - uses: actions/upload-artifact@v4
         with:
-          name: rune-reels-${{ runner.os }}
-          path: runereels/release/*.zip
+          name: darkcraft-${{ runner.os }}
+          path: darkcraft/release/*.zip

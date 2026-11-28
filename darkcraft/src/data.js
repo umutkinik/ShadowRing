@@ -1,5 +1,5 @@
-// Rune Reels — oyun verisi. Ad ve metinler tek yerden değişir: GAME_NAME + STRINGS.
-export const GAME_NAME = { tr: 'Rün Çarkı', en: 'Rune Reels' };
+// DarkCraft — oyun verisi. Ad ve metinler tek yerden değişir: GAME_NAME + STRINGS.
+export const GAME_NAME = { tr: 'DarkCraft', en: 'DarkCraft' };
 
 export const HERO_IDS = ['kael', 'faelyn', 'borin', 'baldric', 'elwin', 'milo', 'pip', 'sylwen', 'ravox'];
 
@@ -148,6 +148,9 @@ export const STRINGS = {
     'relic.regen': 'Yaşam Kökü', 'relic.regen.d': 'Birlikler savaşta saniyede 2 can yeniler',
     credits_body: 'Müzik: “Heroic Age” — Kevin MacLeod (incompetech.com), CC BY 4.0 · 3B modeller: Meshy AI · Dokular: Poly Haven (CC0) · Font: Cinzel (OFL) · Motor: three.js',
     controls: 'Sürükle: kaydır · Tekerlek: yakınlaş · Sağ tık: döndür · Boşluk: çevir',
+    fps_click: 'Savaşa katılmak için tıkla', fps_keys: 'WASD yürü · Fare bak · Sol tık kılıç · Sağ tık ateş topu · E şok dalgası · Shift koş · V görünüm',
+    tactical_keys: 'V: birinci şahsa dön', you_died: 'Düştün! Kalede yeniden doğuyorsun…', commander: 'Komutan',
+    ab_sword: 'Kılıç', ab_bolt: 'Ateş topu', ab_wave: 'Şok dalgası',
   },
   en: {
     tagline: 'Spin the reels. Summon your army. Hold the keep.',
@@ -185,5 +188,8 @@ export const STRINGS = {
     'relic.regen': 'Liferoot', 'relic.regen.d': 'Units regenerate 2 HP/s in battle',
     credits_body: 'Music: “Heroic Age” — Kevin MacLeod (incompetech.com), CC BY 4.0 · 3D models: Meshy AI · Textures: Poly Haven (CC0) · Font: Cinzel (OFL) · Engine: three.js',
     controls: 'Drag: pan · Wheel: zoom · Right-drag: rotate · Space: spin',
+    fps_click: 'Click to join the fight', fps_keys: 'WASD move · Mouse look · LMB sword · RMB fireball · E shockwave · Shift sprint · V view',
+    tactical_keys: 'V: back to first person', you_died: 'You fell! Respawning at the keep…', commander: 'Commander',
+    ab_sword: 'Sword', ab_bolt: 'Fireball', ab_wave: 'Shockwave',
   },
 };

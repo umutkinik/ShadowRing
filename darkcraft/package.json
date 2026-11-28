@@ -1,6 +1,6 @@
 {
-  "name": "rune-reels",
-  "productName": "Rune Reels",
+  "name": "darkcraft",
+  "productName": "DarkCraft",
   "version": "0.1.0",
   "private": true,
   "description": "Slot makinesiyle ordu kurulan roguelite savunma oyunu (three.js + Electron)",
@@ -14,8 +14,8 @@
     "dist:linux": "vite build && electron-builder --linux"
   },
   "build": {
-    "appId": "com.runereels.game",
-    "productName": "Rune Reels",
+    "appId": "com.darkcraft.game",
+    "productName": "DarkCraft",
     "directories": {
       "output": "release"
     },
@@ -52,10 +52,11 @@
     ]
   },
   "devDependencies": {
+    "@fontsource/cinzel-decorative": "^5.3.0",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
-    "vite": "^8.4.0",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "vite": "^8.4.0"
   },
   "author": "Umut KINIK"
 }

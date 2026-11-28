@@ -4,13 +4,14 @@ import { FX } from './engine/fx.js';
 import { AudioManager } from './engine/audio.js';
 import { loadModels } from './engine/assets.js';
 import { Battle } from './battle.js';
+import { Player } from './fps.js';
 import {
   GAME_NAME, HERO_IDS, UNITS, ARMY_CAP, LINES, START_BAG, START_GATE, RELICS, FIGHTS, ENEMIES,
   mods as relicMods, fightPath, makeWave, STRINGS,
 } from './data.js';
 
 // ---------- profil ----------
-const KEY = 'runereels_profile_v1';
+const KEY = 'darkcraft_profile_v1';
 const coarse = matchMedia('(pointer: coarse)').matches;
 const profile = Object.assign({ lang: (navigator.language || 'en').startsWith('tr') ? 'tr' : 'en', quality: coarse ? 'medium' : 'high', best: 0, wins: 0 },
   JSON.parse(localStorage.getItem(KEY) || '{}'));
@@ -28,7 +29,8 @@ const t = (k, vars) => {
 const heroName = h => t('hero.' + h);
 
 // ---------- durum ----------
-let world, fx, audio, battle;
+let world, fx, audio, battle, player;
+let fpsWanted = true, fpsOn = false;
 let phase = 'loading', speed = 1, paused = false, uidC = 0;
 let run = null, cells = null, locks = new Set(), rerollsLeft = 0, spinning = false;
 const SYM = {}; // sembol → resim adresi
@@ -203,8 +205,34 @@ function beginBattle() {
   setPhase('battle');
   banner(wave.boss ? t('boss_incoming') : t('wave_incoming'), wave.boss);
   battle.start(wave);
-  cameraTo('battle');
+  player.setup(run.fight);
+  if (fpsWanted) enterFps(); else cameraTo('battle');
 }
+
+// ---------- birinci şahıs ----------
+const canvas = () => $('#game');
+function enterFps() {
+  fpsOn = true; tween = null;
+  world.fps = true; world.controls.enabled = false; world.controls.autoRotate = false;
+  const cam = world.camera; cam.fov = 70; cam.near = 0.05; cam.updateProjectionMatrix();
+  fx.setViewport(world.viewH, cam.fov);
+  player.attach(cam); battle.player = player;
+  setSpeed(1);
+  document.body.classList.add('fps');
+  if (document.pointerLockElement !== canvas()) $('#fps-prompt').classList.remove('hidden');
+}
+function exitFps(toView = 'battle') {
+  if (!fpsOn) return;
+  fpsOn = false; world.fps = false; world.controls.enabled = true;
+  const cam = world.camera; cam.fov = 28; cam.near = 0.5; cam.updateProjectionMatrix();
+  fx.setViewport(world.viewH, cam.fov);
+  player.detach(cam); battle.player = null;
+  document.body.classList.remove('fps');
+  $('#fps-prompt').classList.add('hidden');
+  if (document.pointerLockElement) document.exitPointerLock();
+  cameraTo(toView);
+}
+function lockPointer() { const c = canvas(); if (c.requestPointerLock) Promise.resolve(c.requestPointerLock()).catch(() => {}); }
 
 // ---------- savaş olayları ----------
 function hooksForRun() {
@@ -213,11 +241,13 @@ function hooksForRun() {
     floatText: (at, s, cls) => floatText(at, s, cls),
     gateHit: n => {
       run.gate = Math.max(0, run.gate - n);
+      const o = $('#orb'); o.classList.remove('hit'); void o.offsetWidth; o.classList.add('hit');
       if (run.gate <= 0 && phase === 'battle') endRun(false);
     },
     onBoss: e => { $('#boss-name').textContent = t('enemy.' + e.def.id); },
     won: () => {
       if (phase !== 'battle') return;
+      exitFps('battle'); player.clear();
       const bonus = 8 + Math.floor(run.fight / 4) * 4;
       addGold(bonus);
       audio.play('victory', 0.6);
@@ -312,6 +342,7 @@ function startFight() {
   battle.clearAll();
   fx.clear();
   world.buildLevel({ no: i + 1 + (run.seed % 7) * 18, act, waypoints: fightPath(i + (run.seed % 4)), nodes: [] });
+  addBraziers();
   battle.hooks = hooksForRun();
   battle.deploy(run.army, M());
   cells = null; locks.clear(); rerollsLeft = M().rerolls; run.paidSpins = 0;
@@ -321,6 +352,7 @@ function startFight() {
   cameraTo('spin');
 }
 function endRun(won) {
+  exitFps('battle'); player.clear();
   setPhase('end');
   battle.active = false;
   const reached = run.fight + 1;
@@ -339,12 +371,46 @@ function continueRun() { run.fight++; startFight(); }
 function startDemo() {
   battle.clearAll(); fx.clear();
   world.buildLevel({ no: 3, act: 0, waypoints: fightPath(1), nodes: [] });
+  addBraziers();
   const army = ['baldric', 'kael', 'borin', 'faelyn', 'elwin', 'sylwen', 'faelyn'].map((h, i) => ({ uid: -1 - i, hero: h, star: i === 1 ? 2 : 1 }));
   battle.hooks = { won: () => setTimeout(() => phase === 'menu' && battle.start(makeWave(2, Math.random() * 1e6 | 0)), 1500) };
   battle.deploy(army, relicMods([]));
   battle.start(makeWave(2, 7));
   world.controls.autoRotate = true; world.controls.autoRotateSpeed = 0.3;
   world.camera.position.set(-17, 7.5, 13); world.controls.target.set(-6, 0.5, 0); world.controls.update();
+}
+
+// ---------- mangallar: ordu dizilişinin yanlarında yanan ateşler ----------
+let braziers = [];
+let brazierGeo = null;
+function addBraziers() {
+  if (!brazierGeo) {
+    const stone = new THREE.MeshStandardMaterial({ color: 0x3a332c, roughness: 0.95 });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5, metalness: 0.8 });
+    const ped = new THREE.CylinderGeometry(0.26, 0.38, 0.9, 7); ped.translate(0, 0.45, 0);
+    const bowl = new THREE.CylinderGeometry(0.34, 0.2, 0.26, 10, 1, true); bowl.translate(0, 1.03, 0);
+    const coal = new THREE.CylinderGeometry(0.26, 0.26, 0.04, 10); coal.translate(0, 1.1, 0);
+    brazierGeo = { ped, bowl, coal, stone, iron, coalMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.14, 0.03) }) };
+  }
+  const P = world.path, s = { seg: 0 }, B = brazierGeo;
+  braziers = [];
+  for (const [d, off] of [[P.length - 11, 3.6], [P.length - 11, -3.6], [P.length - 3, 3.4], [P.length - 3, -3.4]]) {
+    P.sample(d, s);
+    const x = s.x - s.dz * off, z = s.z + s.dx * off, g = new THREE.Group();
+    const a = new THREE.Mesh(B.ped, B.stone), b = new THREE.Mesh(B.bowl, B.iron), c = new THREE.Mesh(B.coal, B.coalMat);
+    a.castShadow = b.castShadow = true; a.receiveShadow = true; b.material.side = THREE.DoubleSide;
+    const l = new THREE.PointLight(0xffa050, 5, 7, 1.8); l.position.y = 2.3;
+    g.add(a, b, c, l); g.position.set(x, world.heightAt(x, z) - 0.05, z);
+    world.levelGroup.add(g);
+    braziers.push({ g, l, top: new THREE.Vector3(x, g.position.y + 1.2, z), ph: Math.random() * 9 });
+  }
+}
+function tickBraziers(dt, time) {
+  for (const b of braziers) {
+    b.l.intensity = 4 + Math.sin(time * 13 + b.ph) * 0.7 + Math.sin(time * 27 + b.ph) * 0.5;
+    if (Math.random() < dt * 40) fx.puff(b.top, Math.random() < 0.5 ? 0xff6a1a : 0xffa030, 0.3, 0.42, { rise: 1.6, jitter: 0.3, intensity: 1.1 });
+    if (Math.random() < dt * 4) fx.puff(b.top, 0x2a2420, 0.5, 1.4, { smoke: true, alpha: 0.35, rise: 1.2, jitter: 0.3 });
+  }
 }
 
 // ---------- kamera ----------
@@ -379,8 +445,8 @@ function renderHud() {
   if (!run) return;
   setText('h-fight', `${t('fight')} <b>${run.fight + 1}/${FIGHTS}</b>`);
   setText('h-gold', String(run.gold));
-  setText('h-gate', `${Math.ceil(run.gate)}/${run.gateMax}`);
-  $('#gate-fill').style.width = (run.gate / run.gateMax * 100).toFixed(1) + '%';
+  setText('h-gate', String(Math.ceil(run.gate)));
+  $('#orb-fill').style.height = (run.gate / run.gateMax * 100).toFixed(1) + '%';
   setText('h-relics', run.relics.map(r => `<span class="relic" title="${t('relic.' + r)} — ${t('relic.' + r + '.d')}">${RELICS[r].icon}</span>`).join(''));
   renderArmy(); renderBag('#bag');
 }
@@ -442,7 +508,6 @@ function buildUI() {
   <div id="hud" class="hidden">
     <div class="topbar">
       <div class="stat" id="h-fight"></div>
-      <div class="stat gatebox"><i class="ic castle">🏰</i><div class="gatebar"><div id="gate-fill"></div></div><b id="h-gate"></b></div>
       <div class="stat gold"><i class="ic coin"></i><b id="h-gold">0</b></div>
       <div class="relics" id="h-relics"></div>
       <div class="spacer"></div>
@@ -452,6 +517,18 @@ function buildUI() {
     </div>
     <div id="boss" class="hidden"><div class="boss-name" id="boss-name"></div><div class="boss-bar"><div id="boss-fill"></div></div></div>
     <div id="banner"></div><div id="toasts"></div>
+    <div id="crosshair"></div>
+    <div id="fps-prompt" class="hidden"><div class="panel"><h2 data-t="fps_click"></h2><p data-t="fps_keys"></p></div></div>
+    <div id="fps-hud">
+      <div class="php"><span data-t="commander"></span><div class="phbar"><div id="php-fill"></div></div><b id="php-n"></b></div>
+      <div class="abilities">
+        <div class="ab" id="ab-sword"><i>⚔</i><small>LMB</small><div class="cdv"></div><span data-t="ab_sword"></span></div>
+        <div class="ab" id="ab-bolt"><i>🔥</i><small>RMB</small><div class="cdv"></div><span data-t="ab_bolt"></span></div>
+        <div class="ab" id="ab-wave"><i>💥</i><small>E</small><div class="cdv"></div><span data-t="ab_wave"></span></div>
+      </div>
+    </div>
+    <div id="view-hint"></div>
+    <div id="orb"><div class="orb-fill" id="orb-fill"></div><div class="orb-glass"></div><b id="h-gate"></b><span data-t="gate"></span></div>
     <div id="side" class="panel side"><div id="army"></div><div id="bag"></div></div>
     <div id="machine" class="panel">
       <div id="reels"></div>
@@ -495,7 +572,8 @@ function buildUI() {
   $('#h-sound').onclick = () => { audio.setMuted(!audio.muted); $('#h-sound').classList.toggle('off', audio.muted); };
   $('#h-sound').classList.toggle('off', audio.muted);
   $('#h-pause').onclick = () => pause(true);
-  $('#p-resume').onclick = () => pause(false);
+  $('#fps-prompt').onclick = () => lockPointer();
+  $('#p-resume').onclick = () => { pause(false); if (fpsOn) lockPointer(); };
   $('#p-settings').onclick = () => { settingsBack = 'pause'; show('settings'); };
   $('#p-abandon').onclick = () => { paused = false; toMenu(); };
   $('#e-new').onclick = () => startRun();
@@ -508,6 +586,7 @@ function pause(p) {
   paused = p; show(p ? 'pause' : 'hud');
 }
 function toMenu() {
+  exitFps('battle'); player?.clear();
   run = null; setPhase('menu'); show('menu'); startDemo();
   $('#m-best').textContent = profile.best ? (profile.lang === 'tr' ? `En iyi: ${Math.min(profile.best, FIGHTS)}. savaş` : `Best: fight ${Math.min(profile.best, FIGHTS)}`) + (profile.wins ? ` · ${profile.wins}🏆` : '') : '';
 }
@@ -528,6 +607,12 @@ async function boot() {
   world.resize();
   fx = new FX(world.scene); audio = new AudioManager();
   battle = new Battle(world, fx, audio, {});
+  player = new Player(battle, world, fx, audio, {
+    floatText: (at, s, cls) => floatText(at, s, cls),
+    hitmark: () => { const c = $('#crosshair'); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); },
+    died: () => { banner(t('you_died'), true); },
+    respawned: () => { audio.play('upgrade', 0.6); },
+  });
   world.buildLevel({ no: 3, act: 0, waypoints: fightPath(1), nodes: [] });
   for (const h of HERO_IDS) SYM[h] = world.portrait(h);
   SYM.gold = symbolCanvas('gold'); SYM.void = symbolCanvas('void');
@@ -537,7 +622,30 @@ async function boot() {
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900);
 
   window.addEventListener('resize', () => { world.resize(); fx.setViewport(world.viewH, world.camera.fov); });
+  // ---- birinci şahıs girdisi ----
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas();
+    $('#fps-prompt').classList.toggle('hidden', locked || !fpsOn || paused);
+    if (!locked && fpsOn && phase === 'battle' && !paused) pause(true); // ESC kilidi bırakınca duraklat
+  });
+  window.addEventListener('mousemove', e => { if (fpsOn && document.pointerLockElement === canvas() && !paused) player.look(e.movementX, e.movementY); });
+  canvas().addEventListener('mousedown', e => {
+    if (!fpsOn || paused) return;
+    if (document.pointerLockElement !== canvas()) { lockPointer(); return; }
+    if (e.button === 0) player.attackSword(); else if (e.button === 2) player.castBolt();
+  });
+  canvas().addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('keyup', e => player.keys.delete(e.code));
+  window.addEventListener('blur', () => player.keys.clear());
   window.addEventListener('keydown', e => {
+    if (fpsOn) {
+      player.keys.add(e.code);
+      if (e.code === 'KeyE') player.shockwave();
+    }
+    if (e.code === 'KeyV' && phase === 'battle' && !paused) {
+      fpsWanted = !fpsOn;
+      if (fpsOn) exitFps('battle'); else { enterFps(); lockPointer(); }
+    }
     if (e.code === 'Escape') { if (phase !== 'menu' && phase !== 'end') pause(!paused); }
     else if (e.code === 'Space') { e.preventDefault(); if (phase === 'spin' && !paused) spin(); }
     else if (e.code === 'Enter' && phase === 'spin' && !paused) summon();
@@ -558,8 +666,17 @@ async function boot() {
     if (!paused) {
       const steps = phase === 'battle' ? speed : 1;
       for (let i = 0; i < steps; i++) { battle.update(dt); fx.update(dt); }
+      if (fpsOn) player.update(dt);
     }
+    if (fpsOn) {
+      player.camera(world.camera, dt);
+      $('#php-fill').style.width = (player.hp / player.maxHp * 100).toFixed(1) + '%';
+      setText('php-n', String(Math.ceil(player.hp)));
+      for (const [k, max] of [['sword', 0.42], ['bolt', 1.1], ['wave', 8]]) $('#ab-' + k + ' .cdv').style.height = (player.cd[k] / max * 100).toFixed(0) + '%';
+    }
+    setText('view-hint', phase === 'battle' ? (fpsOn ? '' : t('tactical_keys')) : '');
     world.update(dt, real);
+    if (!paused) tickBraziers(dt, real);
     battle.frame();
     if (run) {
       const boss = battle.boss && battle.boss.alive ? battle.boss : null;
@@ -577,6 +694,6 @@ async function boot() {
     }
     world.render();
   })();
-  window.__rr = { quickSpin: () => { if (phase === 'spin') { cells = Array.from({ length: 9 }, drawRune); spinning = false; } }, world, battle, fx, get run() { return run; }, get phase() { return phase; }, spin, summon, startRun, continueRun, setSpeed };
+  window.__rr = { jump: i => { newRun(); run.fight = i; startFight(); }, quickSpin: () => { if (phase === 'spin') { cells = Array.from({ length: 9 }, drawRune); spinning = false; } }, world, battle, fx, get run() { return run; }, get phase() { return phase; }, spin, summon, startRun, continueRun, setSpeed };
 }
 boot().catch(err => { console.error(err); $('#load-text').textContent = 'Error: ' + err.message; });

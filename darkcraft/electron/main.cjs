@@ -13,7 +13,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 900, minWidth: 1024, minHeight: 600,
     backgroundColor: '#07060a', show: false, autoHideMenuBar: true,
-    title: 'Rune Reels',
+    title: 'DarkCraft',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.setMenu(null);
