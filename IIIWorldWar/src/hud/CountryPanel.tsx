@@ -455,7 +455,7 @@ export function CountryPanel() {
 
   return (
     <aside
-      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-8.5rem)] w-[25rem] flex-col overflow-hidden"
+      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-8.5rem)] w-[min(calc(25rem*var(--panel-scale,1)),44vw)] flex-col overflow-hidden"
       data-testid="country-panel"
     >
       {/* Başlık şeridi: bayrak + ad */}
@@ -478,13 +478,13 @@ export function CountryPanel() {
         {tabs.map(([id, icon]) => (
           <button
             key={id}
-            className="hud-btn flex min-w-0 flex-1 items-center justify-center gap-1 !px-1 text-[calc(0.72rem*var(--text-scale,1))] !tracking-normal"
+            className="hud-btn flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 !px-0.5 !py-1 text-[calc(0.62rem*var(--text-scale,1))] leading-tight !tracking-normal"
             data-active={tab === id}
             data-tab={id}
             onClick={() => setTab(id)}
           >
-            <Icon name={icon} className="h-4 w-4 shrink-0" />
-            <span className="truncate">{t(`tab.${id}`)}</span>
+            <Icon name={icon} className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">{t(`tab.${id}`)}</span>
           </button>
         ))}
       </div>

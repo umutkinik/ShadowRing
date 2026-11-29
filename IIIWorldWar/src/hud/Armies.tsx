@@ -86,7 +86,7 @@ export function ArmyBar() {
 
   return (
     <div
-      className="pointer-events-none absolute start-[26.5rem] end-[22.5rem] bottom-14 flex justify-center"
+      className="pointer-events-none absolute start-[calc(min(25rem*var(--panel-scale,1),44vw)+1.5rem)] end-[calc(min(21rem*var(--panel-scale,1),36vw)+1.5rem)] bottom-14 flex justify-center"
       data-testid="army-bar"
     >
       <div className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto">

@@ -49,11 +49,21 @@ function autoUiScale() {
   return Math.min(Math.max(window.innerHeight / 1080, 0.8), 2.2);
 }
 
+/**
+ * Yazı boyutu çarpanını uygular. Paneller de yazıyla birlikte (yarı oranda) genişler; aksi halde
+ * büyüyen yazı sabit genişlikli kutulara sığmaz ve taşar.
+ */
+export function applyTextScale(scale: number) {
+  const root = document.documentElement.style;
+  root.setProperty('--text-scale', String(scale));
+  root.setProperty('--panel-scale', String(1 + (scale - 1) * 0.5));
+}
+
 function useUiScale() {
   const uiScale = useGame((s) => s.settings.interface.uiScale);
   const textScale = useGame((s) => s.settings.interface.textScale);
   useEffect(() => {
-    document.documentElement.style.setProperty('--text-scale', String(textScale || 1));
+    applyTextScale(textScale || 1);
   }, [textScale]);
   useEffect(() => {
     const apply = () =>

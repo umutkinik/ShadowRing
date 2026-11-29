@@ -56,7 +56,7 @@ function CountrySearch() {
             if (e.key === 'Escape') inputRef.current?.blur();
           }}
           placeholder={t('top.search')}
-          className="w-40 bg-transparent py-1.5 text-sm font-semibold text-khaki outline-none placeholder:text-ink-600"
+          className="w-24 bg-transparent py-1.5 text-sm font-semibold text-khaki outline-none placeholder:text-ink-600 2xl:w-40"
         />
       </div>
       {open && results.length > 0 && (
@@ -80,9 +80,22 @@ function CountrySearch() {
   );
 }
 
-function Chip({ icon, label, children, tone }: { icon: GameIconName; label: string; children: ReactNode; tone?: 'good' | 'bad' }) {
+/** `show`: dar üst çubukta gizlenme önceliği (kapsayıcı sorgusu sınıfı, ör. `hidden @[44rem]:flex`). */
+function Chip({
+  icon,
+  label,
+  children,
+  tone,
+  show = 'flex',
+}: {
+  icon: GameIconName;
+  label: string;
+  children: ReactNode;
+  tone?: 'good' | 'bad';
+  show?: string;
+}) {
   return (
-    <div className="flex items-center gap-1.5 px-1.5" title={label}>
+    <div className={`${show} shrink-0 items-center gap-1.5 px-1.5 whitespace-nowrap`} title={label}>
       <Icon name={icon} className="h-5 w-5 text-brass-400 drop-shadow-[0_1px_0_#000]" />
       <span
         className={`text-[calc(0.95rem*var(--text-scale,1))] font-bold tabular-nums drop-shadow-[0_1px_0_#000] ${
@@ -115,13 +128,18 @@ function PlayerStrip() {
   };
 
   return (
-    <div className="flex min-w-0 items-center gap-1" data-testid="player-bar">
-      <button className="flex items-center gap-2.5 pe-2" onClick={() => open('overview')}>
+    // Kapsayıcı sorgusu: kalan genişliğe göre düşük öncelikli göstergeler gizlenir (taşma / satır kırılması olmaz)
+    <div className="@container flex min-w-0 flex-1 items-center gap-1" data-testid="player-bar">
+      <button className="flex shrink-0 items-center gap-2.5 pe-2" onClick={() => open('overview')}>
         <Flag iso2={country.iso2} className="h-10" />
-        <span className="hud-title max-w-44 truncate text-lg leading-none">{countryName(country, lang)}</span>
+        <span className="hud-title hidden max-w-36 truncate text-lg leading-none @[34rem]:block">{countryName(country, lang)}</span>
       </button>
-      <div className="hud-well flex items-center divide-x divide-white/10 py-1">
-        <button onClick={() => open('economy')} className="flex">
+      {/* Sığmayan son gösterge yarım kesilmek yerine yumuşakça solar */}
+      <div
+        className="hud-well flex min-w-0 items-center divide-x divide-white/10 overflow-hidden py-1"
+        style={{ maskImage: 'linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent)' }}
+      >
+        <button onClick={() => open('economy')} className="flex shrink-0">
           <Chip icon="two-coins" label={t('player.treasury')}>
             {formatUsdCompact(v(F.TREASURY_BN) * 1e9, lang)}
           </Chip>
@@ -133,24 +151,24 @@ function PlayerStrip() {
         <Chip icon="scales" label={t('player.stability')} tone={v(F.STABILITY) < 0.45 ? 'bad' : undefined}>
           {formatPercent(v(F.STABILITY), lang, 0)}
         </Chip>
-        <Chip icon="meeple-group" label={t('player.manpower')}>
+        <Chip icon="meeple-group" label={t('player.manpower')} show="hidden @[30rem]:flex">
           {formatNumber(v(F.MANPOWER_K), lang)}K
         </Chip>
-        <Chip icon="factory" label={`${t('econ.factories')} · ${t('econ.civilian')}`}>
+        <Chip icon="factory" label={`${t('econ.factories')} · ${t('econ.civilian')}`} show="hidden @[46rem]:flex">
           {formatNumber(v(F.CIV_FACTORIES), lang)}
         </Chip>
-        <Chip icon="anvil" label={`${t('econ.factories')} · ${t('econ.military')}`}>
+        <Chip icon="anvil" label={`${t('econ.factories')} · ${t('econ.military')}`} show="hidden @[46rem]:flex">
           {formatNumber(v(F.MIL_FACTORIES), lang)}
         </Chip>
-        <Chip icon="oil-drum" label={t('res.oil')} tone={oilDays < 15 ? 'bad' : undefined}>
+        <Chip icon="oil-drum" label={t('res.oil')} tone={oilDays < 15 ? 'bad' : undefined} show="hidden @[52rem]:flex">
           {Number.isFinite(oilDays) ? t('econ.stockDays', { n: Math.round(oilDays) }) : '—'}
         </Chip>
-        <button onClick={() => open('diplomacy')} className="flex">
+        <button onClick={() => open('diplomacy')} className="hidden shrink-0 @[36rem]:flex">
           <Chip icon="public-speaker" label={t('diplo.influence')}>
             {influence === undefined ? '—' : Math.floor(influence)}
           </Chip>
         </button>
-        <button onClick={() => open('military')} className="flex">
+        <button onClick={() => open('military')} className="hidden shrink-0 @[41rem]:flex">
           <Chip icon="crossed-swords" label={t('player.power')}>
             {formatNumber(v(F.MILITARY_POWER), lang)}
           </Chip>
@@ -226,17 +244,16 @@ export function TopBar() {
   const playing = phase === 'playing';
 
   return (
-    <header className="hud-panel pointer-events-auto absolute inset-x-0 top-0 flex h-14 items-center gap-3 !rounded-none px-3">
+    <header className="hud-panel pointer-events-auto absolute inset-x-0 top-0 flex h-14 items-center gap-2 !rounded-none px-3 whitespace-nowrap [&>*]:shrink-0 [&>[data-testid=player-bar]]:shrink">
       {playing && hasPlayer ? (
         <PlayerStrip />
       ) : (
-        <div className="flex items-baseline gap-3 ps-1">
+        <div className="flex min-w-0 !shrink flex-1 items-baseline gap-3 overflow-hidden ps-1">
           <span className="hud-title text-2xl tracking-[0.12em]">III World War</span>
           <span className="text-xs font-semibold text-olive-500 uppercase">{t('app.phase')}</span>
         </div>
       )}
 
-      <div className="flex-1" />
       {showFps && (
         <span className="font-mono text-xs text-radar-400" data-testid="fps">
           {fps} FPS · {cpu.toFixed(1)} ms

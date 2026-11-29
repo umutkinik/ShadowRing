@@ -369,7 +369,7 @@ export function MapLegend() {
       : t(`mapmode.${mode}` as MessageKey);
 
   return (
-    <div className="hud-panel pointer-events-auto absolute end-2 bottom-16 w-72 overflow-hidden" data-testid="legend">
+    <div className="hud-panel pointer-events-auto absolute end-2 bottom-16 w-[min(calc(18rem*var(--panel-scale,1)),36vw)] overflow-hidden" data-testid="legend">
       <div className="hud-ribbon px-3 py-1 text-sm font-bold tracking-wide text-brass-300 uppercase">{title}</div>
       <div className="space-y-1.5 px-3 py-2">
         <p className="text-[calc(0.76rem*var(--text-scale,1))] leading-snug text-olive-400">{t(`mode.desc.${mode}` as MessageKey)}</p>

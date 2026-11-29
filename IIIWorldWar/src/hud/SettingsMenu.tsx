@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { applyTextScale } from '../App';
 import { audio } from '../audio/audio';
 import { saveSettings, inTauri } from '../ipc/bridge';
 import { DEFAULT_SETTINGS, type GameSettings } from '../ipc/types';
@@ -331,7 +332,7 @@ export function SettingsMenu() {
                   onChange={(textScale) => {
                     patch('interface', { textScale });
                     // Canlı önizleme: kaydırırken yazılar hemen değişir (İptal eski değere döner)
-                    document.documentElement.style.setProperty('--text-scale', String(textScale));
+                    applyTextScale(textScale);
                   }}
                   format={(v) => `${Math.round(v * 100)}%`}
                 />

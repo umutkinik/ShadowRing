@@ -17,6 +17,9 @@ interface Rect {
   y1: number;
 }
 
+/** Zafer puanına (sonra nüfusa) göre azalan sırada şehirler */
+const CITIES_BY_VP: City[] = [...CITIES].sort((a, b) => b.vp - a.vp || b.pop - a.pop);
+
 export class LabelLayer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly order: CountryMeta[];
@@ -129,11 +132,18 @@ export class LabelLayer {
     ctx.textAlign = 'left';
     ctx.letterSpacing = '0px';
     ctx.direction = 'ltr';
-    for (const c of CITIES) {
+    // Önemli şehirler önce çizilir; üst üste binen adlar atlanır (kalabalık bölgelerde okunurluk)
+    const taken: Rect[] = [];
+    for (const c of CITIES_BY_VP) {
       if (c.vp < minVp) continue;
       const p = this.project(cam, c.lon, c.lat, this.v, w, h);
       if (p.z > 1 || p.x < -40 || p.x > w + 40 || p.y < 60 || p.y > h + 20) continue;
       const r = c.capital ? 4.5 : 2.5 + c.vp * 0.6;
+      const name = cityName(c, this.lang);
+      const tw = ctx.measureText(name).width;
+      const box: Rect = { x0: p.x - r - 2, y0: p.y - size * 0.7, x1: p.x + r + 6 + tw, y1: p.y + size * 0.7 };
+      if (taken.some((o) => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0)) continue;
+      taken.push(box);
       ctx.fillStyle = this.cityColor(c);
       ctx.strokeStyle = 'rgba(8,10,12,0.95)';
       ctx.lineWidth = 2;
@@ -146,7 +156,6 @@ export class LabelLayer {
         ctx.fillStyle = 'rgba(8,10,12,0.95)';
         ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
       }
-      const name = cityName(c, this.lang);
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(6,10,12,0.8)';
       ctx.fillStyle = c.capital ? 'rgba(255,236,190,0.95)' : 'rgba(226,222,208,0.9)';

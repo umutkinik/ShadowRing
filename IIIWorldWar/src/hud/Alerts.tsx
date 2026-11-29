@@ -114,7 +114,7 @@ export function Alerts() {
 
   return (
     <div
-      className="pointer-events-auto absolute start-1/2 top-16 flex max-w-[calc(100vw-48rem)] -translate-x-1/2 flex-wrap justify-center gap-1.5 rtl:translate-x-1/2"
+      className="pointer-events-auto absolute start-[calc(min(25rem*var(--panel-scale,1),44vw)+1.5rem)] end-[calc(min(21rem*var(--panel-scale,1),36vw)+1.5rem)] top-16 flex flex-wrap content-start justify-center gap-1.5"
       data-testid="alerts"
     >
       {alerts.map((a) => (

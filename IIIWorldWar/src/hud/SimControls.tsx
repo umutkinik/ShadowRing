@@ -14,7 +14,7 @@ export function SpeedControls() {
   const enabled = useSim((s) => s.phase === 'playing');
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex shrink-0 items-center gap-1.5">
       <button
         className="hud-btn hud-icon-btn"
         data-active={paused && enabled}
@@ -25,7 +25,7 @@ export function SpeedControls() {
         <Icon name={paused ? 'play-button' : 'pause-button'} className="h-5 w-5" />
       </button>
       <div
-        className={`hud-well min-w-[11.5rem] px-3 py-1 text-center font-mono text-sm font-semibold ${
+        className={`hud-well px-2.5 py-1 text-center font-mono text-[calc(0.82rem*var(--text-scale,1))] font-semibold whitespace-nowrap tabular-nums ${
           paused ? 'text-alert-500' : 'text-brass-300'
         }`}
         data-testid="game-date"
