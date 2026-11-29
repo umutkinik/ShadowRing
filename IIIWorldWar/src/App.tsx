@@ -8,7 +8,6 @@ import { TopBar } from './hud/TopBar';
 import { MAP_MODES, useGame } from './store/gameStore';
 import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
-import { PlayerBar } from './hud/SimControls';
 import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
 import { sim } from './sim/controller';
 import { useSim } from './store/simStore';
@@ -108,7 +107,6 @@ export default function App() {
       {ready && (
         <div className="pointer-events-none absolute inset-0">
           <TopBar />
-          <PlayerBar />
           <PickBanner />
           <CountryPanel />
           <StatusBar />

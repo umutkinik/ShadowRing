@@ -15,7 +15,10 @@
     "bake:map": "cargo run -p ww3-core --example bake_map --release",
     "check:rust": "cargo check --workspace && cargo test --workspace",
     "build:wasm": "bash scripts/build-wasm.sh",
-    "data:countries": "python3 tools/data/build_countries.py"
+    "data:countries": "python3 tools/data/build_countries.py",
+    "assets:flags": "node tools/flags/build_flag_atlas.cjs",
+    "assets:icons": "node tools/icons/build_icons.cjs",
+    "assets:units": "python3 tools/meshy/units.py"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
@@ -29,6 +32,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@iconify-json/game-icons": "^1.2.4",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.11",

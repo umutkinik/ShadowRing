@@ -1,10 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
-import { quitApp, inTauri } from '../ipc/bridge';
-import { countryName, useLang, useT } from '../i18n';
-import { SpeedControls } from './SimControls';
-import { WarBadge } from './MilitaryHud';
-import { useSim } from '../store/simStore';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { inTauri, quitApp } from '../ipc/bridge';
+import { countryName, formatNumber, formatPercent, formatUsdCompact, useLang, useT } from '../i18n';
+import { F } from '../sim/frame';
 import { useGame } from '../store/gameStore';
+import { field, useSim } from '../store/simStore';
+import { Flag, Icon } from './Icon';
+import type { GameIconName } from './gameIcons';
+import { WarBadge } from './MilitaryHud';
+import { SpeedControls } from './SimControls';
 
 function CountrySearch() {
   const t = useT();
@@ -18,7 +21,7 @@ function CountrySearch() {
   const results = useMemo(() => {
     const n = q.trim().toLocaleLowerCase();
     if (!n) return [];
-    // Search every language so "Turkey", "Türkiye", "Турция", "土耳其" or "TUR" all work.
+    // Her dilde ara: "Turkey", "Türkiye", "Турция", "土耳其" ya da "TUR"
     const hit = (s: string | undefined) => !!s && s.toLocaleLowerCase().includes(n);
     return countries
       .filter((c) => c.iso3.toLowerCase() === n || hit(c.name) || Object.values(c.names).some(hit))
@@ -35,38 +38,116 @@ function CountrySearch() {
 
   return (
     <div className="relative">
-      <input
-        ref={inputRef}
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && results[0]) choose(results[0].id);
-          if (e.key === 'Escape') inputRef.current?.blur();
-        }}
-        placeholder={t('top.search')}
-        className="w-56 border border-brass-400/25 bg-ink-900/80 px-3 py-1 font-mono text-sm text-brass-300 outline-none placeholder:text-ink-600 focus:border-brass-400/70"
-      />
+      <div className="hud-well flex items-center gap-1.5 px-2">
+        <Icon name="magnifying-glass" className="h-4 w-4 text-olive-500" />
+        <input
+          ref={inputRef}
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && results[0]) choose(results[0].id);
+            if (e.key === 'Escape') inputRef.current?.blur();
+          }}
+          placeholder={t('top.search')}
+          className="w-40 bg-transparent py-1.5 text-sm font-semibold text-khaki outline-none placeholder:text-ink-600"
+        />
+      </div>
       {open && results.length > 0 && (
-        <ul className="hud-panel absolute start-0 top-full z-30 mt-1 w-full py-1">
+        <ul className="hud-panel absolute start-0 top-full z-30 mt-1 w-64 py-1">
           {results.map((c) => (
             <li key={c.id}>
               <button
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(c.id)}
-                className="flex w-full justify-between px-3 py-1 text-start hover:bg-ink-700"
+                className="flex w-full items-center gap-2 px-2 py-1 text-start hover:bg-white/10"
               >
-                <span>{countryName(c, lang)}</span>
-                <span className="font-mono text-xs text-olive-400">{c.iso3}</span>
+                <Flag iso2={c.iso2} className="h-4" />
+                <span className="flex-1 font-semibold">{countryName(c, lang)}</span>
+                <span className="font-mono text-xs text-olive-500">{c.iso3}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function Chip({ icon, label, children, tone }: { icon: GameIconName; label: string; children: ReactNode; tone?: 'good' | 'bad' }) {
+  return (
+    <div className="flex items-center gap-1.5 px-1.5" title={label}>
+      <Icon name={icon} className="h-5 w-5 text-brass-400 drop-shadow-[0_1px_0_#000]" />
+      <span
+        className={`text-[0.95rem] font-bold tabular-nums drop-shadow-[0_1px_0_#000] ${
+          tone === 'good' ? 'text-radar-400' : tone === 'bad' ? 'text-alert-500' : 'text-khaki'
+        }`}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/** Oyuncu ülkesinin kaynak şeridi (bayrak + ikonlu göstergeler). */
+function PlayerStrip() {
+  const t = useT();
+  const lang = useLang();
+  const player = useSim((s) => s.player);
+  useSim((s) => s.revision);
+  const s = useSim.getState();
+  const country = useGame((g) => g.countries[player]);
+  const focusCountry = useGame((g) => g.focusCountry);
+  if (!country) return null;
+  const v = (f: number) => field(s, player, f);
+  const balance = v(F.BALANCE_BN) * 1e9;
+  const oilDays = v(F.CONSUMPTION) > 0 ? v(F.STOCK) / v(F.CONSUMPTION) : NaN;
+  const open = (tab: 'overview' | 'economy' | 'military') => {
+    useGame.setState({ panelTab: tab });
+    focusCountry(country.id);
+  };
+
+  return (
+    <div className="flex min-w-0 items-center gap-1" data-testid="player-bar">
+      <button className="flex items-center gap-2.5 pe-2" onClick={() => open('overview')}>
+        <Flag iso2={country.iso2} className="h-10" />
+        <span className="hud-title max-w-44 truncate text-lg leading-none">{countryName(country, lang)}</span>
+      </button>
+      <div className="hud-well flex items-center divide-x divide-white/10 py-1">
+        <button onClick={() => open('economy')} className="flex">
+          <Chip icon="two-coins" label={t('player.treasury')}>
+            {formatUsdCompact(v(F.TREASURY_BN) * 1e9, lang)}
+          </Chip>
+          <Chip icon={balance >= 0 ? 'profit' : 'falling'} label={t('player.balance')} tone={balance >= 0 ? 'good' : 'bad'}>
+            {balance >= 0 ? '+' : ''}
+            {formatUsdCompact(balance, lang)}
+          </Chip>
+        </button>
+        <Chip icon="scales" label={t('player.stability')} tone={v(F.STABILITY) < 0.45 ? 'bad' : undefined}>
+          {formatPercent(v(F.STABILITY), lang, 0)}
+        </Chip>
+        <Chip icon="meeple-group" label={t('player.manpower')}>
+          {formatNumber(v(F.MANPOWER_K), lang)}K
+        </Chip>
+        <Chip icon="factory" label={`${t('econ.factories')} · ${t('econ.civilian')}`}>
+          {formatNumber(v(F.CIV_FACTORIES), lang)}
+        </Chip>
+        <Chip icon="anvil" label={`${t('econ.factories')} · ${t('econ.military')}`}>
+          {formatNumber(v(F.MIL_FACTORIES), lang)}
+        </Chip>
+        <Chip icon="oil-drum" label={t('res.oil')} tone={oilDays < 15 ? 'bad' : undefined}>
+          {Number.isFinite(oilDays) ? t('econ.stockDays', { n: Math.round(oilDays) }) : '—'}
+        </Chip>
+        <button onClick={() => open('military')} className="flex">
+          <Chip icon="crossed-swords" label={t('player.power')}>
+            {formatNumber(v(F.MILITARY_POWER), lang)}
+          </Chip>
+        </button>
+      </div>
     </div>
   );
 }
@@ -78,30 +159,40 @@ export function TopBar() {
   const fps = useGame((s) => s.fps);
   const cpu = useGame((s) => s.frameCpuMs);
   const playerWars = useSim((s) => s.playerWars);
+  const phase = useSim((s) => s.phase);
+  const hasPlayer = useSim((s) => s.player >= 0);
+  const playing = phase === 'playing';
 
   return (
-    <header className="hud-panel pointer-events-auto absolute inset-x-3 top-3 flex h-12 items-center gap-4 px-4">
-      <div className="flex items-baseline gap-3">
-        <span className="hud-title text-xl">III World War</span>
-        <span className="font-mono text-[0.65rem] text-olive-400/70 uppercase">{t('app.phase')}</span>
-      </div>
-
-      <SpeedControls />
+    <header className="hud-panel pointer-events-auto absolute inset-x-0 top-0 flex h-14 items-center gap-3 !rounded-none px-3">
+      {playing && hasPlayer ? (
+        <PlayerStrip />
+      ) : (
+        <div className="flex items-baseline gap-3 ps-1">
+          <span className="hud-title text-2xl tracking-[0.12em]">III World War</span>
+          <span className="text-xs font-semibold text-olive-500 uppercase">{t('app.phase')}</span>
+        </div>
+      )}
 
       <div className="flex-1" />
-      <WarBadge enemies={playerWars} />
-      <CountrySearch />
       {showFps && (
-        <span className="w-28 text-end font-mono text-xs text-radar-400" data-testid="fps">
+        <span className="font-mono text-xs text-radar-400" data-testid="fps">
           {fps} FPS · {cpu.toFixed(1)} ms
         </span>
       )}
-      <button className="hud-btn text-sm" onClick={() => setSettingsOpen(true)}>
-        {t('top.settings')}
+      <WarBadge enemies={playerWars} />
+      <CountrySearch />
+      <SpeedControls />
+      <button
+        className="hud-btn hud-icon-btn"
+        title={t('top.settings')}
+        onClick={() => (playing ? useSim.setState({ pauseMenuOpen: true }) : setSettingsOpen(true))}
+      >
+        <Icon name="cog" />
       </button>
-      {inTauri && (
-        <button className="hud-btn text-sm hover:!border-alert-500 hover:!text-alert-500" onClick={() => quitApp()}>
-          {t('top.quit')}
+      {inTauri && !playing && (
+        <button className="hud-btn hud-icon-btn" title={t('top.quit')} onClick={() => quitApp()}>
+          <Icon name="exit-door" />
         </button>
       )}
     </header>

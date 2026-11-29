@@ -35,6 +35,7 @@ async function run(): Promise<EngineAssets> {
 
     g.setStage('textures');
     const [heights, normalTex, flags] = await texturesP;
+    if (flags) useGame.setState({ flagAtlas: { cols: flags.cols, rows: flags.rows, flags: flags.flags } });
 
     g.setStage('gpu');
     return { raster, countries, heights, normalTex, flags };

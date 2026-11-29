@@ -41,6 +41,10 @@ interface GameState {
   mapMode: MapMode;
   settingsOpen: boolean;
   focusRequest: CameraFocusRequest | null;
+  /** Bayrak atlası dizini (arayüzde CSS sprite için) */
+  flagAtlas: { cols: number; rows: number; flags: Record<string, number> } | null;
+  /** Ülke paneli sekmesi */
+  panelTab: 'overview' | 'economy' | 'military';
   fps: number;
   /** Kare başına ana iş parçacığı süresi (ms; GPU hariç) */
   frameCpuMs: number;
@@ -66,6 +70,8 @@ export const useGame = create<GameState>()((set, get) => ({
   mapMode: 'political',
   settingsOpen: false,
   focusRequest: null,
+  flagAtlas: null,
+  panelTab: 'overview',
   fps: 0,
   frameCpuMs: 0,
 

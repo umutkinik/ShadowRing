@@ -20,6 +20,7 @@ import { LabelLayer } from './LabelLayer';
 import { StrategyCamera } from './StrategyCamera';
 import { WorldMap } from './WorldMap';
 import { UnitLayer, type FlagAtlas } from './UnitLayer';
+import { loadUnitModels } from './unitModels';
 import { U, UF, VISION } from '../sim/frame';
 import { NAV_H, NAV_W } from '../sim/types';
 import { sim } from '../sim/controller';
@@ -112,6 +113,11 @@ export class Engine {
     this.scene.add(sun);
     this.units = new UnitLayer(assets.countries, assets.flags, (x, z) => this.map.heightAt(x, z));
     this.scene.add(this.units.group);
+    // Meshy modelleri (varsa) açılışı bekletmeden arka planda yüklenip takılır.
+    void loadUnitModels().then((models) => {
+      for (const [kind, m] of models) this.units.setModel(kind, m.geometry, m.material);
+      if (models.size) console.info(`birim modelleri: ${models.size} Meshy modeli yüklendi`);
+    });
     this.navHome = new Uint16Array(NAV_W * NAV_H);
     const { width: rw, height: rh, ids } = assets.raster;
     for (let y = 0; y < NAV_H; y++) {

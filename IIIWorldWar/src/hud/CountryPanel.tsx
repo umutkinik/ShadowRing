@@ -17,13 +17,16 @@ import { sim } from '../sim/controller';
 import { F, RESOURCES, UNIT_KINDS } from '../sim/frame';
 import { MIL_RANGE, TAX_RANGE, type CountryDetail, type Equipment, type FactoryKind } from '../sim/types';
 import { useGame } from '../store/gameStore';
+import { Flag, Icon } from './Icon';
+import { KIND_ICON } from './MilitaryHud';
+import type { GameIconName } from './gameIcons';
 import { field, useSim } from '../store/simStore';
 
 type Tab = 'overview' | 'economy' | 'military';
 
 function Row({ label, value, mono, tone }: { label: string; value: ReactNode; mono?: boolean; tone?: 'good' | 'bad' }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-ink-700/70 py-1">
+    <div className="flex items-baseline justify-between gap-4 border-b border-black/40 py-1 shadow-[0_1px_0_rgba(255,255,255,0.05)]">
       <span className="hud-label">{label}</span>
       <span
         className={`${mono ? 'font-mono text-sm' : 'text-end text-base font-semibold'} ${
@@ -39,7 +42,7 @@ function Row({ label, value, mono, tone }: { label: string; value: ReactNode; mo
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-3">
-      <div className="hud-label mb-1 !text-brass-400">{title}</div>
+      <div className="hud-ribbon -mx-3 mb-1.5 px-3 py-0.5 text-xs font-bold tracking-wide text-brass-300 uppercase">{title}</div>
       {children}
     </div>
   );
@@ -382,7 +385,6 @@ function WarTag({ index }: { index: number }) {
   );
 }
 
-const KIND_GLYPH = ['✕', '⊗', '⬭', '●', '✈', '⚓'];
 
 function Military({ index, detail, isPlayer }: { index: number; detail: CountryDetail | null; isPlayer: boolean }) {
   const t = useT();
@@ -401,7 +403,8 @@ function Military({ index, detail, isPlayer }: { index: number; detail: CountryD
           {UNIT_KINDS.map((k, i) => (
             <div key={k} className="flex justify-between">
               <span>
-                <span className="font-mono text-brass-300">{KIND_GLYPH[i]}</span> {t(`unit.${k}` as MessageKey)}
+                <Icon name={KIND_ICON[i]} className="me-1 h-4 w-4 text-brass-400" />
+                {t(`unit.${k}` as MessageKey)}
               </span>
               <span className="font-mono">{detail.units[i]}</span>
             </div>
@@ -419,7 +422,7 @@ function Military({ index, detail, isPlayer }: { index: number; detail: CountryD
                 data-testid={`recruit-${k}`}
                 onClick={() => sim.command({ type: 'recruit', country: index, kind: k })}
               >
-                <span className="font-mono text-sm text-brass-300">{KIND_GLYPH[i]}</span>
+                <Icon name={KIND_ICON[i]} className="h-6 w-6 text-brass-300" />
                 {t(`unit.${k}` as MessageKey)}
               </button>
             ))}
@@ -450,52 +453,63 @@ export function CountryPanel() {
   const focusCountry = useGame((s) => s.focusCountry);
   const phase = useSim((s) => s.phase);
   const player = useSim((s) => s.player);
-  const [tab, setTab] = useState<Tab>('overview');
+  const tab = useGame((s) => s.panelTab);
+  const setTab = (panelTab: Tab) => useGame.setState({ panelTab });
   const index = selectedId - 1;
   const detail = useDetail(index);
   if (!country) return null;
 
   const name = countryName(country, lang);
   const isPlayer = player === index;
+  const tabs: [Tab, GameIconName][] = [
+    ['overview', 'globe'],
+    ['economy', 'two-coins'],
+    ['military', 'crossed-swords'],
+  ];
 
   return (
     <aside
-      className="hud-panel pointer-events-auto absolute start-3 top-20 flex max-h-[calc(100vh-11rem)] w-[22rem] flex-col p-4"
+      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-8.5rem)] w-[23rem] flex-col overflow-hidden"
       data-testid="country-panel"
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="hud-label">
+      {/* Başlık şeridi: bayrak + ad */}
+      <div className="hud-ribbon flex items-center gap-3 px-3 py-2">
+        <Flag iso2={country.iso2} className="h-11" />
+        <div className="min-w-0 flex-1">
+          <h2 className="hud-title truncate text-xl leading-tight">{name}</h2>
+          <div className="truncate text-xs font-semibold text-[#d9c99a]/80">
             {t(isPlayer ? 'country.you' : 'country.target')} · {country.iso3}
+            {country.name_long !== name ? ` · ${country.name_long}` : ''}
           </div>
-          <h2 className="hud-title mt-1 text-2xl leading-tight">{name}</h2>
-          {country.name_long !== name && <div className="text-sm text-olive-400/80">{country.name_long}</div>}
         </div>
-        <button
-          className="text-xl leading-none text-ink-600 hover:text-brass-300"
-          onClick={() => select(0)}
-          title={t('country.close')}
-        >
+        <button className="hud-btn hud-icon-btn !h-7 !w-7 text-lg leading-none" onClick={() => select(0)} title={t('country.close')}>
           ×
         </button>
       </div>
-      <div className="mt-3 h-1.5 w-full shrink-0" style={{ background: cssColor(politicalColor(country)) }} />
+      <div className="h-1 w-full shrink-0" style={{ background: cssColor(politicalColor(country)) }} />
 
-      <div className="mt-3 flex shrink-0 gap-1">
-        {(['overview', 'economy', 'military'] as Tab[]).map((id) => (
-          <button key={id} className="hud-btn flex-1 !px-1 text-xs" data-active={tab === id} onClick={() => setTab(id)}>
+      <div className="flex shrink-0 gap-1 px-3 pt-2">
+        {tabs.map(([id, icon]) => (
+          <button
+            key={id}
+            className="hud-btn flex flex-1 items-center justify-center gap-1.5 !px-1 text-sm"
+            data-active={tab === id}
+            data-tab={id}
+            onClick={() => setTab(id)}
+          >
+            <Icon name={icon} className="h-4 w-4" />
             {t(`tab.${id}`)}
           </button>
         ))}
       </div>
 
-      <div className="mt-2 min-h-0 flex-1 overflow-y-auto pe-1">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-1">
         {tab === 'overview' && <Overview index={index} detail={detail} />}
         {tab === 'economy' && <Economy index={index} detail={detail} isPlayer={isPlayer} />}
         {tab === 'military' && <Military index={index} detail={detail} isPlayer={isPlayer} />}
       </div>
 
-      <div className="mt-3 flex shrink-0 gap-2">
+      <div className="flex shrink-0 gap-2 p-3">
         <button className="hud-btn flex-1 text-sm" onClick={() => focusCountry(selectedId)}>
           {t('country.focus')}
         </button>

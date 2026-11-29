@@ -488,6 +488,20 @@ export class UnitLayer {
     this.capacity = cap;
   }
 
+  /** Kodla üretilen yedek modeli gerçek (Meshy) modelle değiştirir. */
+  setModel(kind: number, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) {
+    const old = this.models[kind];
+    if (!old) return;
+    const next = new THREE.InstancedMesh(geometry, material, this.capacity);
+    next.count = 0;
+    next.frustumCulled = false;
+    next.renderOrder = old.renderOrder;
+    next.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.group.remove(old);
+    this.group.add(next);
+    this.models[kind] = next;
+  }
+
   setFrame(f: UnitsFrame) {
     const now = performance.now();
     if (this.frame) this.interval = Math.min(Math.max(now - this.frameAt, 50), 400) * 0.6 + this.interval * 0.4;

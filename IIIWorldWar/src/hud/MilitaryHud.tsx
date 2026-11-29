@@ -5,7 +5,10 @@ import { U, UNIT_KINDS } from '../sim/frame';
 import { useGame } from '../store/gameStore';
 import { useSim } from '../store/simStore';
 
-const KIND_GLYPH = ['✕', '⊗', '⬭', '●', '✈', '⚓'];
+import { Icon } from './Icon';
+import type { GameIconName } from './gameIcons';
+
+export const KIND_ICON: GameIconName[] = ['visored-helm', 'truck', 'tank', 'cannon', 'jet-fighter', 'battleship'];
 
 function Bar({ value, tone }: { value: number; tone: 'str' | 'org' | 'sup' }) {
   const color = tone === 'str' ? '#5fd3b0' : tone === 'org' ? '#dcb866' : '#7da7e8';
@@ -48,7 +51,7 @@ export function UnitPanel() {
 
   return (
     <div
-      className="hud-panel pointer-events-auto absolute start-1/2 bottom-3 w-[30rem] -translate-x-1/2 p-3 rtl:translate-x-1/2"
+      className="hud-panel pointer-events-auto absolute start-1/2 bottom-2 w-[32rem] -translate-x-1/2 p-3 rtl:translate-x-1/2"
       data-testid="unit-panel"
     >
       <div className="flex items-center justify-between">
@@ -65,8 +68,8 @@ export function UnitPanel() {
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         {byKind.map((n, k) =>
           n ? (
-            <span key={k} className="border border-ink-600 px-1.5 py-0.5">
-              <span className="font-mono text-brass-300">{KIND_GLYPH[k]}</span> {t(`unit.${UNIT_KINDS[k]}` as MessageKey)} ×{n}
+            <span key={k} className="hud-well flex items-center gap-1.5 px-2 py-0.5 font-semibold">
+              <Icon name={KIND_ICON[k]} className="h-4 w-4 text-brass-400" /> {t(`unit.${UNIT_KINDS[k]}` as MessageKey)} ×{n}
             </span>
           ) : null,
         )}
@@ -91,7 +94,7 @@ export function UnitPanel() {
         <div className="mt-2 max-h-28 overflow-y-auto">
           {rows.map((r) => (
             <div key={r.id} className="grid grid-cols-[1.2rem_1fr_4rem_4rem_4rem] items-center gap-2 py-0.5 text-xs">
-              <span className="font-mono text-brass-300">{KIND_GLYPH[r.kind]}</span>
+              <Icon name={KIND_ICON[r.kind]} className="h-4 w-4 text-brass-400" />
               <span className="truncate">
                 {t(`unit.${UNIT_KINDS[r.kind]}` as MessageKey)} <span className="text-ink-600">#{r.id}</span>
                 {r.flags & 2 ? <span className="ms-1 text-alert-500">⚔</span> : null}
@@ -152,8 +155,11 @@ export function WarBadge({ enemies }: { enemies: number[] }) {
   if (!enemies.length) return null;
   return (
     <div className="group relative">
-      <span className="hud-btn !border-alert-500/60 !px-2 text-xs !text-alert-500" data-testid="war-badge">
-        ⚔ {t('war.badge', { n: enemies.length })}
+      <span
+        className="hud-btn flex items-center gap-1.5 !bg-gradient-to-b !from-[#8a2f25] !to-[#56190f] !px-2 text-sm"
+        data-testid="war-badge"
+      >
+        <Icon name="crossed-swords" className="h-4 w-4" /> {t('war.badge', { n: enemies.length })}
       </span>
       <div className="hud-panel invisible absolute end-0 top-full z-30 mt-1 w-56 p-2 group-hover:visible">
         {enemies.map((e) => (

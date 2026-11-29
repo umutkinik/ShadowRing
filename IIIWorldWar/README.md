@@ -135,6 +135,18 @@ uzayında ülke bazında kümelenir (yakınlaştıkça ayrışır): koyu plaka +
 (`public/textures/flags.png`, flag-icons MIT) + NATO sembolü + sayı + güç/moral çubukları, tek
 draw call. Yakın planda boyalı düşük poligonlu 3B modeller. Uzak zoom'da tarafsız birimler gizlenir.
 
+**3B birim modelleri (Meshy).** `tools/meshy/units.py`, `prompts/units.json` içindeki tariflerden
+Meshy text-to-3D ile dokulu modeller üretir (preview → refine/PBR), `gltf-transform` ile sıkıştırır
+(meshopt + 512px WebP; ~10 MB → ~200 KB) ve `public/models/units/` altına yazar. Oyun açılışta
+`manifest.json`'u okur; her GLB tek geometriye birleştirilip normalize edilir (ön yüz +X, taban
+y=0) ve InstancedMesh'e takılır. Model yoksa kodla üretilen yedek modeller kullanılır. Ters duran
+model için manifest'teki `yaw` değeri değiştirilir. API anahtarı `MESHY_API_KEY` ortam değişkeni ya da
+(commit edilmeyen) `tools/meshy/.env` dosyasından okunur.
+
+**Arayüz.** HOI4 tarzı savaş odası teması: dokulu, kabartmalı paneller (`.hud-panel`, `.hud-ribbon`,
+`.hud-well`, `.hud-btn`), bayraklı üst çubuk ve ikonlu kaynak şeridi. İkonlar game-icons.net
+setinden yalnızca kullanılanlar ayıklanarak gömülür (`npm run assets:icons`).
+
 **Veri.** `data/countries.json`, World Bank göstergelerinden (GSYİH, nüfus, büyüme, enflasyon, vergi,
 borç, askeri harcama/personel, sanayi payları, petrol/gaz rantları, ekilebilir arazi) ve elle
 derlenmiş yaklaşık tablolardan (SIPRI nükleer başlıklar, worldsteel çelik, USGS nadir toprak,
@@ -183,6 +195,9 @@ sunar; gerekirse `slim_countries.py` kaynağı değiştirilerek seçilebilir.
 
 - Natural Earth — kamu malı.
 - Bayraklar: flag-icons (MIT).
+- Arayüz ikonları: game-icons.net — Lorc, Delapouite ve katkıda bulunanlar (**CC BY 3.0**; oyunun
+  "Emeği geçenler" ekranında atıf verilmelidir).
+- Birim modelleri: Meshy ile üretilmiştir; ticari kullanım hakkı Meshy abonelik planına bağlıdır.
 - World Bank Open Data — CC BY 4.0. SIPRI / worldsteel / USGS / EIA değerleri yuvarlanmış atıflı tahminlerdir.
 - AWS Terrain Tiles (Mapzen/Tilezen) — SRTM, GMTED2010, ETOPO1 vb. açık kaynaklar; atıf: Mapzen.
 - Yazı tipleri (Rajdhani, JetBrains Mono, Roboto Condensed, Noto Sans Arabic) — SIL OFL.

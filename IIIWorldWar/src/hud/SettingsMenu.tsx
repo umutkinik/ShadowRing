@@ -150,7 +150,7 @@ export function SettingsMenu() {
   return (
     <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-black/55">
       <div className="hud-panel flex max-h-[85vh] w-[46rem] flex-col">
-        <div className="flex items-center justify-between border-b border-brass-400/20 px-5 py-3">
+        <div className="hud-ribbon flex items-center justify-between px-5 py-2.5">
           <h2 className="hud-title text-xl">{t('settings.title')}</h2>
           <span className="font-mono text-xs text-ink-600">
             {t(inTauri ? 'settings.storeNative' : 'settings.storeWeb')}

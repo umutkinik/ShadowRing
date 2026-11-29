@@ -27,10 +27,13 @@ export function MainMenu() {
   return (
     <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-r from-black/80 via-black/40 to-transparent rtl:bg-gradient-to-l">
       <div className="absolute start-[8%] top-1/2 w-80 -translate-y-1/2">
-        <div className="font-mono text-xs tracking-[0.4em] text-olive-400/70">{t('loading.classified')}</div>
-        <h1 className="hud-title mt-2 text-5xl leading-none tracking-[0.25em]">III World War</h1>
-        <div className="mt-1 text-sm tracking-[0.25em] text-ink-600 uppercase">{t('app.subtitle')}</div>
-        <div className="mt-10 flex flex-col gap-2">
+        <h1 className="hud-title text-6xl leading-[0.95] tracking-[0.08em]">
+          III World
+          <br />
+          War
+        </h1>
+        <div className="mt-2 text-sm font-semibold tracking-[0.12em] text-olive-400 uppercase">{t('app.subtitle')}</div>
+        <div className="hud-panel mt-8 flex flex-col gap-2 p-3">
           <MenuButton testId="menu-new" onClick={() => sim.newGame()}>
             {t('menu.newGame')}
           </MenuButton>
@@ -54,7 +57,7 @@ export function PickBanner() {
   const phase = useSim((s) => s.phase);
   if (phase !== 'pick') return null;
   return (
-    <div className="hud-panel pointer-events-auto absolute start-1/2 top-[4.25rem] flex -translate-x-1/2 items-center gap-4 px-5 py-2 rtl:translate-x-1/2">
+    <div className="hud-panel pointer-events-auto absolute start-1/2 top-16 flex -translate-x-1/2 items-center gap-4 px-5 py-2 rtl:translate-x-1/2">
       <div>
         <div className="hud-title text-lg">{t('pick.title')}</div>
         <div className="text-sm text-olive-400">{t('pick.hint')}</div>
@@ -75,9 +78,9 @@ export function PauseMenu() {
   const close = () => useSim.setState({ pauseMenuOpen: false });
   return (
     <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-black/55">
-      <div className="hud-panel w-72 p-5" data-testid="pause-menu">
-        <h2 className="hud-title mb-4 text-center text-xl">{t('pause.title')}</h2>
-        <div className="flex flex-col gap-2">
+      <div className="hud-panel w-72 overflow-hidden" data-testid="pause-menu">
+        <h2 className="hud-ribbon hud-title py-2 text-center text-xl">{t('pause.title')}</h2>
+        <div className="flex flex-col gap-2 p-4">
           <MenuButton onClick={close}>{t('pause.resume')}</MenuButton>
           <MenuButton testId="pause-save" onClick={() => useSim.setState({ saveDialog: 'save' })}>
             {t('pause.save')}
@@ -139,7 +142,7 @@ export function SaveDialog() {
   return (
     <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-black/55">
       <div className="hud-panel flex max-h-[80vh] w-[36rem] flex-col" data-testid="save-dialog">
-        <div className="flex items-center justify-between border-b border-brass-400/20 px-5 py-3">
+        <div className="hud-ribbon flex items-center justify-between px-5 py-2.5">
           <h2 className="hud-title text-xl">{t(mode === 'save' ? 'save.titleSave' : 'save.titleLoad')}</h2>
           <span className="font-mono text-[0.65rem] text-ink-600">
             {t(backend === 'native' ? 'save.storageNative' : 'save.storageWeb')}
@@ -273,7 +276,7 @@ export function MapLegend() {
   }[mode];
 
   return (
-    <div className="hud-panel pointer-events-none absolute end-3 bottom-[5.5rem] w-64 px-3 py-2" data-testid="legend">
+    <div className="hud-panel pointer-events-none absolute end-2 bottom-16 w-64 px-3 py-2" data-testid="legend">
       <div className="hud-label">{title}</div>
       <div className="mt-1.5 h-2 w-full" style={{ background: gradient }} />
       <div className="mt-1 flex justify-between font-mono text-[0.6rem] text-ink-600">

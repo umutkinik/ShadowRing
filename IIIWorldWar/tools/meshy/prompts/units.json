@@ -1,0 +1,51 @@
+{
+  "_note": "Anahtarlar oyun içi birim türleridir (src/sim/frame.ts → UNIT_KINDS). 'extra: true' olanlar ileride kullanılacak türlerdir; yalnızca --all ile üretilir.",
+  "armor": {
+    "display_name": "Ana muharebe tankı",
+    "prompt": "Modern main battle tank, olive drab military camouflage paint, angular composite armor turret, long 120mm smoothbore gun, tracks with road wheels and side skirts, realistic, single vehicle, side view centered, no base, no background, game-ready low poly",
+    "target_polycount": 6000
+  },
+  "mechanized": {
+    "display_name": "8x8 zırhlı muharebe aracı",
+    "prompt": "Modern 8x8 wheeled armored infantry fighting vehicle, olive drab military paint, sloped armored hull, small remote weapon turret with autocannon, eight large off-road wheels, realistic, single vehicle, centered, no base, no background, game-ready low poly",
+    "target_polycount": 5000
+  },
+  "artillery": {
+    "display_name": "Kundağı motorlu obüs",
+    "prompt": "Modern self-propelled howitzer, tracked chassis, large boxy armored turret, very long 155mm artillery barrel raised at an angle, olive drab military paint, realistic, single vehicle, centered, no base, no background, game-ready low poly",
+    "target_polycount": 6000
+  },
+  "infantry": {
+    "display_name": "Piyade timi",
+    "prompt": "Squad of four modern soldiers standing together in a small group, combat helmets, plate carrier vests, assault rifles held at the ready, olive green camouflage uniforms, realistic, no base, no background, game-ready low poly",
+    "target_polycount": 6000
+  },
+  "airWing": {
+    "display_name": "Çok rollü savaş uçağı",
+    "prompt": "Modern multirole fighter jet, grey military paint, delta wings with canards, single seat bubble canopy, twin vertical tails, landing gear retracted, realistic, single aircraft, top-down friendly, no base, no background, game-ready low poly",
+    "target_polycount": 5000
+  },
+  "fleet": {
+    "display_name": "Güdümlü füze muhribi",
+    "prompt": "Modern guided missile destroyer warship, haze grey naval paint, sharp angular stealth superstructure, radar mast, forward deck gun, vertical launch cells, realistic, single ship, waterline hull, no water, no background, game-ready low poly",
+    "target_polycount": 7000
+  },
+  "drone": {
+    "display_name": "Silahlı İHA (SİHA)",
+    "prompt": "Medium altitude armed military drone UCAV, long straight wings, V-tail, pusher propeller, light grey paint, small missiles under wings, realistic, single aircraft, no base, no background, game-ready low poly",
+    "target_polycount": 4000,
+    "extra": true
+  },
+  "submarine": {
+    "display_name": "Saldırı denizaltısı",
+    "prompt": "Modern nuclear attack submarine, black hull, conning tower sail with dive planes, cross-shaped stern fins, realistic, single vessel surfaced, no water, no background, game-ready low poly",
+    "target_polycount": 4000,
+    "extra": true
+  },
+  "carrier": {
+    "display_name": "Uçak gemisi",
+    "prompt": "Modern nuclear aircraft carrier, large flat flight deck with angled runway markings, island superstructure on the starboard side, haze grey paint, realistic, single ship, waterline hull, no water, no background, game-ready low poly",
+    "target_polycount": 8000,
+    "extra": true
+  }
+}
