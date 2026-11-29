@@ -10,6 +10,9 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { CountryMeta, GameSettings, IdRaster } from '../ipc/types';
 import { useGame } from '../store/gameStore';
+import { field, useSim } from '../store/simStore';
+import { F } from '../sim/frame';
+import { buildPalette, economyColor, relationColor } from './palette';
 import { normalizeLanguage } from '../i18n';
 import type { HeightField } from './assets';
 import { worldToLonLat } from './geo';
@@ -58,6 +61,7 @@ export class Engine {
   private lastFocusNonce = 0;
 
   private readonly unsubs: Array<() => void> = [];
+  private readonly countries: CountryMeta[];
   private readonly resizeObs: ResizeObserver;
 
   constructor(
@@ -67,6 +71,7 @@ export class Engine {
     settings: GameSettings,
   ) {
     this.settings = settings;
+    this.countries = assets.countries;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -154,6 +159,11 @@ export class Engine {
   // ------------------------------------------------------------------ store
 
   private bindStore() {
+    this.unsubs.push(
+      useSim.subscribe((st, prev) => {
+        if (st.revision !== prev.revision || st.relations !== prev.relations) this.updateLivePalette();
+      }),
+    );
     const s = useGame.getState();
     this.labels.setLanguage(normalizeLanguage(s.settings.interface.language));
     this.map.setMapMode(s.mapMode);
@@ -162,6 +172,7 @@ export class Engine {
       useGame.subscribe((st, prev) => {
         if (st.mapMode !== prev.mapMode) {
           this.map.setMapMode(st.mapMode);
+          this.updateLivePalette();
           this.labels.enabled = st.mapMode !== 'terrain';
           this.labelsDirty = true;
         }
@@ -181,6 +192,29 @@ export class Engine {
         }
       }),
     );
+  }
+
+  /** Canlı veri modları: simülasyon revizyonu / ilişki satırı değişince paleti yeniden kur. */
+  private updateLivePalette() {
+    const mode = useGame.getState().mapMode;
+    const s = useSim.getState();
+    if (mode === 'economy') {
+      this.map.setPalette(
+        buildPalette(this.countries, (c) => {
+          const i = c.id - 1;
+          return economyColor((field(s, i, F.GDP_BN) * 1e9) / (field(s, i, F.POPULATION_M) * 1e6));
+        }),
+        0.85,
+      );
+    } else if (mode === 'diplomacy') {
+      const r = s.relations;
+      this.map.setPalette(
+        buildPalette(this.countries, (c) =>
+          r ? relationColor(r.row[c.id - 1], c.id - 1 === r.index) : [95, 100, 108],
+        ),
+        0.85,
+      );
+    }
   }
 
   // ------------------------------------------------------------------ girdi

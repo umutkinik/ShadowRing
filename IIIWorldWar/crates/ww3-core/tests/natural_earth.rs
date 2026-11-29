@@ -24,6 +24,9 @@ fn real_world_map_points() {
 
     // Her ülke en az bir piksele sahip olmalı (seçilebilirlik garantisi).
     assert!(map.countries.iter().all(|c| c.pixel_count > 0));
+    assert!(map.find_iso3("TUR").unwrap().coastal);
+    assert!(!map.find_iso3("CHE").unwrap().coastal); // İsviçre
+    assert!(!map.find_iso3("MNG").unwrap().coastal); // Moğolistan
     let tur = map.find_iso3("TUR").unwrap();
     assert_eq!(tur.localized_name("en"), "Turkey");
     assert_eq!(tur.localized_name("tr"), "Türkiye");

@@ -3,8 +3,36 @@ import { saveSettings, inTauri } from '../ipc/bridge';
 import { DEFAULT_SETTINGS, type GameSettings } from '../ipc/types';
 import { LANGUAGES, useT } from '../i18n';
 import { useGame } from '../store/gameStore';
+import { sim } from '../sim/controller';
+import type { ModInfo } from '../sim/types';
 
-type Tab = 'display' | 'graphics' | 'interface';
+function ModsTab() {
+  const t = useT();
+  const [mods, setMods] = useState<ModInfo[] | null>(null);
+  useEffect(() => {
+    void sim.listMods().then(setMods).catch(() => setMods([]));
+  }, []);
+  return (
+    <div className="py-2">
+      <p className="text-sm text-olive-400">{t(inTauri ? 'mods.folder' : 'mods.webOnly')}</p>
+      <ul className="mt-3">
+        {mods?.length === 0 && <li className="py-3 text-ink-600">{t('mods.empty')}</li>}
+        {mods?.map((m) => (
+          <li key={m.id} className="flex items-baseline justify-between border-b border-ink-700/60 py-2">
+            <span className="font-semibold">
+              {m.name} <span className="font-mono text-xs text-ink-600">{m.version}</span>
+            </span>
+            <span className={`font-mono text-xs ${m.error ? 'text-alert-500' : m.enabled ? 'text-radar-400' : 'text-ink-600'}`}>
+              {m.error ?? (m.enabled ? '✔' : t('mods.disabled'))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type Tab = 'display' | 'graphics' | 'interface' | 'mods';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -134,6 +162,7 @@ export function SettingsMenu() {
               ['display', t('settings.tab.display')],
               ['graphics', t('settings.tab.graphics')],
               ['interface', t('settings.tab.interface')],
+              ['mods', t('settings.tab.mods')],
             ] as [Tab, string][]
           ).map(([id, label]) => (
             <button key={id} className="hud-btn text-sm" data-active={tab === id} onClick={() => setTab(id)}>
@@ -248,6 +277,8 @@ export function SettingsMenu() {
               </Field>
             </>
           )}
+
+          {tab === 'mods' && <ModsTab />}
 
           {tab === 'interface' && (
             <>

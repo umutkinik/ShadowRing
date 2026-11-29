@@ -6,11 +6,20 @@
 //! parçacığı asla bloklanmaz.
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, ipc::Response};
-use ww3_core::CountryMeta;
+use tauri::{
+    AppHandle, Manager, State,
+    ipc::{Channel, InvokeResponseBody, Response},
+};
+use ww3_core::{
+    CountryMeta, save,
+    sim::{Command, CountryDetail, Simulation, Speed},
+};
 
 use crate::{
+    mods::ModInfo,
+    saves::{self, SaveInfo},
     settings::{self, GameSettings},
+    sim_host::SimHost,
     world::WorldState,
 };
 
@@ -76,7 +85,7 @@ pub async fn save_settings(app: AppHandle, new: GameSettings) -> CmdResult<GameS
     Ok(new)
 }
 
-/// Ülke meta verisi (~240 kayıt, küçük → JSON).
+/// Ülke meta verisi (~240 kayıt, küçük → JSON). Statik oyun verisiyle birlikte (bloklar).
 #[tauri::command]
 pub async fn world_countries(app: AppHandle) -> CmdResult<Vec<CountryMeta>> {
     let world = blocking_world(app).await?;
@@ -93,6 +102,103 @@ pub async fn world_raster(app: AppHandle) -> CmdResult<Response> {
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
     app.exit(0);
+}
+
+// ------------------------------------------------------------------ simülasyon
+
+/// Simülasyon karelerine abone ol (`WW3F` ikili, Channel üzerinden → `ArrayBuffer`).
+#[tauri::command]
+pub fn sim_subscribe(host: State<SimHost>, on_frame: Channel<InvokeResponseBody>) {
+    host.subscribe(on_frame);
+}
+
+/// Yeni oyun (duraklatılmış). Harita/veri henüz hazır değilse hazır olmasını bekler.
+#[tauri::command]
+pub async fn sim_new_game(app: AppHandle) -> CmdResult<()> {
+    let world = blocking_world(app.clone()).await?;
+    app.state::<SimHost>().new_game(world.data.clone());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn sim_set_speed(host: State<SimHost>, speed: u8) {
+    host.set_speed(match speed {
+        2 => Speed::X2,
+        4 => Speed::X4,
+        _ => Speed::X1,
+    });
+}
+
+#[tauri::command]
+pub fn sim_set_paused(host: State<SimHost>, paused: bool) {
+    host.set_paused(paused);
+}
+
+#[tauri::command]
+pub fn sim_command(host: State<SimHost>, command: Command) -> CmdResult<()> {
+    host.command(command).map_err(CommandError::Msg)
+}
+
+#[tauri::command]
+pub fn sim_detail(host: State<SimHost>, index: u16) -> Option<CountryDetail> {
+    host.read(|s| s.detail(index as usize)).flatten()
+}
+
+/// İlişki satırı: `Int8Array` olarak okunacak ham baytlar.
+#[tauri::command]
+pub fn sim_relations(host: State<SimHost>, index: u16) -> Response {
+    let row = host.read(|s| s.relations_row(index as usize)).unwrap_or_default();
+    Response::new(row.into_iter().map(|v| v as u8).collect::<Vec<u8>>())
+}
+
+#[tauri::command]
+pub async fn list_mods(app: AppHandle) -> CmdResult<Vec<ModInfo>> {
+    Ok(blocking_world(app).await?.mods.clone())
+}
+
+// ------------------------------------------------------------------ kayıtlar
+
+#[tauri::command]
+pub async fn save_game(app: AppHandle, name: String) -> CmdResult<SaveInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = app
+            .state::<SimHost>()
+            .read(|s| save::encode(&s.state, &name, saves::now_ms()))
+            .ok_or("aktif oyun yok")?
+            .map_err(|e| e.to_string())?;
+        saves::write(&app, &name, &bytes)
+    })
+    .await
+    .map_err(|e| CommandError::Msg(e.to_string()))?
+    .map_err(CommandError::Msg)
+}
+
+#[tauri::command]
+pub async fn list_saves(app: AppHandle) -> CmdResult<Vec<SaveInfo>> {
+    tauri::async_runtime::spawn_blocking(move || saves::list(&app))
+        .await
+        .map_err(|e| CommandError::Msg(e.to_string()))?
+        .map_err(CommandError::Msg)
+}
+
+#[tauri::command]
+pub async fn load_game(app: AppHandle, id: String) -> CmdResult<()> {
+    let world = blocking_world(app.clone()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = saves::read(&app, &id)?;
+        let (_, state) = save::decode(&bytes).map_err(|e| e.to_string())?;
+        let sim = Simulation::from_state(world.data.clone(), state)?;
+        app.state::<SimHost>().replace(sim);
+        Ok::<_, String>(())
+    })
+    .await
+    .map_err(|e| CommandError::Msg(e.to_string()))?
+    .map_err(CommandError::Msg)
+}
+
+#[tauri::command]
+pub fn delete_save(app: AppHandle, id: String) -> CmdResult<()> {
+    saves::delete(&app, &id).map_err(CommandError::Msg)
 }
 
 async fn blocking_world(app: AppHandle) -> CmdResult<std::sync::Arc<crate::world::LoadedWorld>> {

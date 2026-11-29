@@ -1,10 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { quitApp, inTauri } from '../ipc/bridge';
-import { countryName, formatGameDate, useLang, useT } from '../i18n';
+import { countryName, useLang, useT } from '../i18n';
+import { SpeedControls } from './SimControls';
 import { useGame } from '../store/gameStore';
-
-/** Phase 2 simulation start date (placeholder until the sim clock exists). */
-const START_DATE = new Date(Date.UTC(2027, 0, 1));
 
 function CountrySearch() {
   const t = useT();
@@ -73,7 +71,6 @@ function CountrySearch() {
 
 export function TopBar() {
   const t = useT();
-  const lang = useLang();
   const setSettingsOpen = useGame((s) => s.setSettingsOpen);
   const showFps = useGame((s) => s.settings.graphics.showFps);
   const fps = useGame((s) => s.fps);
@@ -85,15 +82,7 @@ export function TopBar() {
         <span className="font-mono text-[0.65rem] text-olive-400/70 uppercase">{t('app.phase')}</span>
       </div>
 
-      {/* Faz 2: simülasyon zamanı ve hız kontrolleri buraya bağlanacak */}
-      <div className="flex items-center gap-1" title={t('top.simLocked')}>
-        <span className="me-2 font-mono text-sm text-ink-600">{formatGameDate(START_DATE, lang)}</span>
-        {['❚❚', '1x', '2x', '4x'].map((s) => (
-          <button key={s} className="hud-btn !px-2 !py-0.5 text-xs" disabled>
-            {s}
-          </button>
-        ))}
-      </div>
+      <SpeedControls />
 
       <div className="flex-1" />
       <CountrySearch />

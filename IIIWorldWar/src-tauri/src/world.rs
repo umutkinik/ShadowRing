@@ -10,7 +10,9 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, path::BaseDirectory};
-use ww3_core::WorldMap;
+use ww3_core::{WorldMap, data::GameData};
+
+use crate::mods;
 
 /// ID raster çözünürlüğü (yükseklik haritasıyla aynı: 4096x2048 ≈ 9.8 km/piksel ekvatorda).
 pub const RASTER_WIDTH: u32 = 4096;
@@ -22,6 +24,9 @@ pub struct LoadedWorld {
     pub map: WorldMap,
     /// `WorldMap::encode_raster` çıktısı (IPC'ye kopyasız verilmek üzere hazır).
     pub raster: Arc<Vec<u8>>,
+    /// Simülasyonun statik verisi (countries.json + blocs.json + etkin mod'lar).
+    pub data: Arc<GameData>,
+    pub mods: Vec<mods::ModInfo>,
 }
 
 #[derive(Default)]
@@ -37,27 +42,47 @@ impl WorldState {
     }
 }
 
-fn geojson_path(app: &AppHandle) -> Result<PathBuf, String> {
-    // Paketlenmiş uygulama: bundle.resources ile kopyalanan dosya.
-    if let Ok(p) = app.path().resolve(GEOJSON_REL, BaseDirectory::Resource) {
+/// `data/…` dosyasını bulur: önce paketlenmiş kaynaklar, sonra (geliştirmede) depo kökü.
+pub fn data_path(app: &AppHandle, rel: &str) -> Result<PathBuf, String> {
+    if let Ok(p) = app.path().resolve(rel, BaseDirectory::Resource) {
         if p.exists() {
             return Ok(p);
         }
     }
-    // Geliştirme: depo kökündeki veri klasörü.
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(GEOJSON_REL);
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
     if dev.exists() {
         return Ok(dev);
     }
-    Err(format!("{GEOJSON_REL} bulunamadı"))
+    Err(format!("{rel} bulunamadı"))
+}
+
+fn read_text(app: &AppHandle, rel: &str) -> Result<String, String> {
+    let p = data_path(app, rel)?;
+    std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
     let t = Instant::now();
-    let path = geojson_path(app)?;
+    let path = data_path(app, GEOJSON_REL)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let map = WorldMap::from_geojson(&bytes, RASTER_WIDTH, RASTER_HEIGHT).map_err(|e| e.to_string())?;
     let raster = Arc::new(map.encode_raster());
+    let (mut mods, patches) = mods::load_enabled(app);
+    let countries = read_text(app, "data/countries.json")?;
+    let blocs = read_text(app, "data/blocs.json")?;
+    let data = match GameData::build(map.countries.clone(), &countries, &blocs, &patches) {
+        Ok(d) => d,
+        Err(e) if !patches.is_empty() => {
+            // Şema hatalı bir mod oyunu açılmaz hale getirmesin: mod'suz yükle, hatayı bildir.
+            log::error!("mod verisi uygulanamadı, mod'lar devre dışı: {e}");
+            for m in mods.iter_mut().filter(|m| m.enabled) {
+                m.enabled = false;
+                m.error = Some(e.to_string());
+            }
+            GameData::build(map.countries.clone(), &countries, &blocs, &[]).map_err(|e| e.to_string())?
+        }
+        Err(e) => return Err(e.to_string()),
+    };
     log::info!(
         "dünya haritası hazır: {} ülke, {}x{} raster, {:?}",
         map.countries.len(),
@@ -65,5 +90,6 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
         map.height,
         t.elapsed()
     );
-    Ok(LoadedWorld { map, raster })
+    log::info!("oyun verisi: {} ülke, {} blok, {} mod", data.len(), data.blocs.len(), mods.len());
+    Ok(LoadedWorld { map, raster, data: Arc::new(data), mods })
 }

@@ -17,6 +17,7 @@
 //!
 //! Başlık 24 bayttır; böylece veri bölümü JS'te kopyasız `Uint16Array(buf, 24)` ile okunabilir.
 
+#[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
 use crate::country::{CountryId, CountryMeta};
@@ -67,16 +68,17 @@ impl WorldMap {
         let proj = Equirect::new(width, height);
 
         // 1) Paralel: her ülke için piksel açıklıklarını hesapla.
-        let spans: Vec<Vec<Span>> = features
-            .par_iter()
-            .map(|f| {
-                let mut out = Vec::new();
-                for poly in &f.polygons {
-                    raster::polygon_spans(poly, &proj, &mut out);
-                }
-                out
-            })
-            .collect();
+        let to_spans = |f: &Feature| {
+            let mut out = Vec::new();
+            for poly in &f.polygons {
+                raster::polygon_spans(poly, &proj, &mut out);
+            }
+            out
+        };
+        #[cfg(feature = "parallel")]
+        let spans: Vec<Vec<Span>> = features.par_iter().map(to_spans).collect();
+        #[cfg(not(feature = "parallel"))]
+        let spans: Vec<Vec<Span>> = features.iter().map(to_spans).collect();
 
         // 2) Sıralı: tampona yaz (deterministik; çakışmada sonraki ülke kazanır).
         let mut ids = vec![0u16; width as usize * height as usize];
@@ -104,6 +106,7 @@ impl WorldMap {
                 label,
                 bbox,
                 pixel_count: 0,
+                coastal: false,
             });
         }
 
@@ -145,6 +148,30 @@ impl WorldMap {
         }
         for c in &mut countries {
             c.pixel_count = counts[c.id.index()];
+        }
+
+        // 4) Kıyı tespiti: denizle (ID 0) 4-komşu olan herhangi bir piksel → kıyı ülkesi
+        //    (donanma üretimi ve liman lojistiği için). Hazar gibi iç denizler de sayılır.
+        let (w, h) = (width as usize, height as usize);
+        let mut coastal = vec![false; countries.len() + 1];
+        for y in 0..h {
+            for x in 0..w {
+                let id = ids[y * w + x] as usize;
+                if id == 0 || coastal[id] {
+                    continue;
+                }
+                let sea = |xx: usize, yy: usize| ids[yy * w + xx] == 0;
+                if sea((x + 1) % w, y)
+                    || sea((x + w - 1) % w, y)
+                    || (y > 0 && sea(x, y - 1))
+                    || (y + 1 < h && sea(x, y + 1))
+                {
+                    coastal[id] = true;
+                }
+            }
+        }
+        for c in &mut countries {
+            c.coastal = coastal[c.id.index()];
         }
 
         Ok(Self { width, height, ids, countries })

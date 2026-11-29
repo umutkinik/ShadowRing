@@ -5,11 +5,14 @@
 //! - Kalıcı ayarlar (`settings.json`)
 //! - `ww3-core` dünya haritasını üretip ikili IPC ile ön yüze vermek
 //!
-//! Sonraki fazlar: simülasyon döngüsü + Channel akışı (Faz 2), `.ww3save` & `mods/` (Faz 2),
-//! `steamworks-rs`, LAN keşfi (Faz 4).
+//! Faz 2: simülasyon sürücüsü + Channel ile ikili kare akışı (`sim_host`), `.ww3save` (`saves`),
+//! mod klasörü (`mods`). Faz 4: `steamworks-rs`, LAN keşfi.
 
 mod commands;
+mod mods;
+mod saves;
 mod settings;
+mod sim_host;
 mod world;
 
 use tauri::Manager;
@@ -23,6 +26,7 @@ pub fn run() {
                 .build(),
         )
         .manage(world::WorldState::default())
+        .manage(sim_host::SimHost::default())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -51,6 +55,18 @@ pub fn run() {
             commands::world_countries,
             commands::world_raster,
             commands::quit_app,
+            commands::sim_subscribe,
+            commands::sim_new_game,
+            commands::sim_set_speed,
+            commands::sim_set_paused,
+            commands::sim_command,
+            commands::sim_detail,
+            commands::sim_relations,
+            commands::list_mods,
+            commands::save_game,
+            commands::list_saves,
+            commands::load_game,
+            commands::delete_save,
         ])
         .run(tauri::generate_context!())
         .expect("III World War başlatılamadı");

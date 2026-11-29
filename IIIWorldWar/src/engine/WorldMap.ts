@@ -119,6 +119,7 @@ export class WorldMap {
     this.material.uniforms.uHeightScale.value = METERS_TO_UNITS * e;
   }
 
+  /** Statik paletli modlar burada; canlı veri modları (ekonomi, diplomasi) `setPalette` ile beslenir. */
   setMapMode(mode: MapMode) {
     const u = this.material.uniforms;
     if (mode === 'terrain') {
@@ -126,11 +127,17 @@ export class WorldMap {
       return;
     }
     u.uMapMode.value = 0;
-    this.paletteTex.image.data = buildPalette(
-      this.countries,
-      mode === 'region' ? regionColor : politicalColor,
-    );
-    u.uPaletteMix.value = mode === 'region' ? 0.8 : 0.72;
+    if (mode === 'political' || mode === 'region') {
+      this.setPalette(
+        buildPalette(this.countries, mode === 'region' ? regionColor : politicalColor),
+        mode === 'region' ? 0.8 : 0.72,
+      );
+    }
+  }
+
+  setPalette(rgba: Uint8Array, mix = 0.8) {
+    this.paletteTex.image.data = rgba;
+    this.material.uniforms.uPaletteMix.value = mix;
     this.paletteTex.needsUpdate = true;
   }
 

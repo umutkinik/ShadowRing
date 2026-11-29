@@ -1,0 +1,239 @@
+//! Dinamik oyun durumu. Kayıt dosyasına (`.ww3save`) yazılan her şey buradadır.
+//!
+//! Birimler (tüm günlük değerler "gün başına"):
+//! - para: USD · oranlar: kesir (0.18 = %18)
+//! - petrol: bin varil (kb) · gaz: milyon m³ (mcm) · nadir toprak: ton · çelik/gıda: bin ton (kt)
+
+use serde::{Deserialize, Serialize};
+
+pub const RESOURCE_COUNT: usize = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Resource {
+    Oil = 0,
+    Gas = 1,
+    RareEarth = 2,
+    Steel = 3,
+    Food = 4,
+}
+
+impl Resource {
+    pub const ALL: [Resource; RESOURCE_COUNT] =
+        [Resource::Oil, Resource::Gas, Resource::RareEarth, Resource::Steel, Resource::Food];
+
+    /// Başlangıç dünya fiyatı (USD / birim).
+    pub const fn base_price(self) -> f64 {
+        match self {
+            Resource::Oil => 80_000.0,      // $80/varil × 1000
+            Resource::Gas => 300_000.0,     // $300 / bin m³ × 1000
+            Resource::RareEarth => 40_000.0, // $40/kg
+            Resource::Steel => 600_000.0,   // $600/t × 1000
+            Resource::Food => 250_000.0,    // $250/t × 1000
+        }
+    }
+}
+
+pub type ResArr = [f64; RESOURCE_COUNT];
+
+/// Askeri teçhizat envanteri (üretim kesirli biriktiği için `f64`; arayüz tabana yuvarlar).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Equipment {
+    pub tanks: f64,
+    pub afv: f64,
+    pub artillery: f64,
+    pub fighters: f64,
+    pub attack_helicopters: f64,
+    pub drones: f64,
+    pub air_defense: f64,
+    pub carriers: f64,
+    pub destroyers: f64,
+    pub frigates: f64,
+    pub submarines: f64,
+    pub ballistic_missiles: f64,
+    pub hypersonic: f64,
+    pub nuclear_warheads: f64,
+}
+
+impl Equipment {
+    /// Konvansiyonel askeri güç endeksi (log ölçekte gösterilir; nükleer dahil değil).
+    pub fn power(&self) -> f64 {
+        self.tanks * 1.0
+            + self.afv * 0.15
+            + self.artillery * 0.4
+            + self.fighters * 8.0
+            + self.attack_helicopters * 3.0
+            + self.drones * 1.2
+            + self.air_defense * 6.0
+            + self.carriers * 400.0
+            + self.destroyers * 60.0
+            + self.frigates * 30.0
+            + self.submarines * 45.0
+            + self.ballistic_missiles * 4.0
+            + self.hypersonic * 25.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FactoryKind {
+    Civilian,
+    Military,
+}
+
+impl FactoryKind {
+    pub const fn cost_usd(self) -> f64 {
+        match self {
+            FactoryKind::Civilian => 1.5e9,
+            FactoryKind::Military => 2.0e9,
+        }
+    }
+    pub const fn build_days(self) -> u32 {
+        match self {
+            FactoryKind::Civilian => 150,
+            FactoryKind::Military => 180,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Construction {
+    pub kind: FactoryKind,
+    pub days_left: u32,
+}
+
+/// Bir günün bütçe dökümü (USD/gün) — arayüzde gösterim için.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Budget {
+    pub tax_income: f64,
+    pub exports: f64,
+    pub military: f64,
+    pub social: f64,
+    pub imports: f64,
+    pub interest: f64,
+    pub construction: f64,
+}
+
+impl Budget {
+    pub fn balance(&self) -> f64 {
+        self.tax_income + self.exports
+            - self.military
+            - self.social
+            - self.imports
+            - self.interest
+            - self.construction
+    }
+}
+
+/// Oyunun başındaki referans değerler (dengeleme/AI hedefleri için).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Baseline {
+    pub gdp: f64,
+    pub population: f64,
+    pub tax_rate: f64,
+    pub military_budget: f64,
+    pub civ_factories: f64,
+    pub growth: f64,
+    pub inflation_target: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CountryState {
+    pub iso3: String,
+    pub gdp: f64,
+    pub population: f64,
+    pub population_growth: f64,
+    pub growth: f64,
+    pub inflation: f64,
+    pub tax_rate: f64,
+    pub military_budget: f64,
+    pub social_rate: f64,
+    pub treasury: f64,
+    pub debt: f64,
+    pub stability: f64,
+    pub war_weariness: f64,
+    pub manpower: f64,
+    pub military_personnel: f64,
+    pub civ_factories: f64,
+    pub mil_factories: f64,
+    pub construction: Vec<Construction>,
+    pub production: ResArr,
+    pub consumption: ResArr,
+    pub stockpile: ResArr,
+    pub equipment: Equipment,
+    /// Siber savaş kapasitesi (0–100).
+    pub cyber: f64,
+    pub coastal: bool,
+    pub budget: Budget,
+    pub base: Baseline,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Market {
+    pub price: ResArr,
+    /// Son günün küresel ihracat/ithalat hacmi.
+    pub exports: ResArr,
+    pub imports: ResArr,
+}
+
+/// Simülasyonun tamamı. Saat: 1 tick = 1 oyun saati; tick 0 = 1 Ocak 2027 00:00 UTC.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GameState {
+    pub tick: u32,
+    pub player: Option<u16>,
+    pub countries: Vec<CountryState>,
+    pub market: Market,
+    /// `n*n` ikili ilişkiler (−100…100).
+    pub relations: Vec<i8>,
+    /// Determinizm için tohum (Faz 3 olaylarında kullanılacak).
+    pub seed: u64,
+}
+
+pub const START_YEAR: i32 = 2027;
+pub const TICKS_PER_DAY: u32 = 24;
+
+/// Oyun tarihi (UTC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameDate {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+}
+
+impl GameDate {
+    pub fn from_tick(tick: u32) -> Self {
+        // 2027-01-01 = Unix gün 20819
+        let days = 20_819 + (tick / TICKS_PER_DAY) as i64;
+        let (year, month, day) = civil_from_days(days);
+        Self { year, month, day, hour: tick % TICKS_PER_DAY }
+    }
+}
+
+/// Howard Hinnant'ın `civil_from_days` algoritması (proleptik Gregoryen).
+fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    ((if m <= 2 { y + 1 } else { y }) as i32, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates() {
+        assert_eq!(GameDate::from_tick(0), GameDate { year: 2027, month: 1, day: 1, hour: 0 });
+        assert_eq!(GameDate::from_tick(24 * 31 + 5), GameDate { year: 2027, month: 2, day: 1, hour: 5 });
+        assert_eq!(GameDate::from_tick(24 * 365), GameDate { year: 2028, month: 1, day: 1, hour: 0 });
+        // 2028 artık yıl
+        assert_eq!(GameDate::from_tick(24 * (365 + 59)), GameDate { year: 2028, month: 2, day: 29, hour: 0 });
+    }
+}

@@ -136,3 +136,26 @@ export function formatLonLat([lon, lat]: [number, number], lang: Language): stri
   const f = (v: number, pos: MessageKey, neg: MessageKey) => `${nf.format(Math.abs(v))}° ${t(v >= 0 ? pos : neg)}`;
   return `${f(lat, 'geo.N', 'geo.S')}  ${f(lon, 'geo.E', 'geo.W')}`;
 }
+
+export function formatPercent(fraction: number, lang: Language, digits = 1): string {
+  if (!Number.isFinite(fraction)) return '—';
+  return new Intl.NumberFormat(languageInfo(lang).locale, {
+    style: 'percent',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(fraction);
+}
+
+export function formatNumber(n: number, lang: Language, digits = 0): string {
+  if (!Number.isFinite(n)) return '—';
+  return new Intl.NumberFormat(languageInfo(lang).locale, { maximumFractionDigits: digits }).format(n);
+}
+
+/** İlişki değeri → kategori anahtarı */
+export function relationKey(rel: number): MessageKey {
+  if (rel <= -50) return 'rel.hostile';
+  if (rel <= -15) return 'rel.unfriendly';
+  if (rel < 15) return 'rel.neutral';
+  if (rel < 50) return 'rel.friendly';
+  return 'rel.allied';
+}

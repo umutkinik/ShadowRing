@@ -1,0 +1,65 @@
+import { create } from 'zustand';
+import type { SimFrame } from '../sim/frame';
+import type { Speed } from '../sim/backend';
+
+/** menu: ana menü · pick: yeni oyun, ülke seçimi · playing: oyun */
+export type GamePhase = 'menu' | 'pick' | 'playing';
+
+export interface SimState {
+  backend: 'native' | 'wasm' | null;
+  phase: GamePhase;
+  tick: number;
+  speed: Speed;
+  paused: boolean;
+  /** 0 tabanlı ülke indeksi (harita ID − 1) ya da −1 */
+  player: number;
+  revision: number;
+  prices: Float32Array | null;
+  fieldCount: number;
+  /** Son tam karedeki ülke verisi (ülke-öncelikli). */
+  data: Float32Array | null;
+  /** Diplomasi haritası için ilişki satırı */
+  relations: { index: number; row: Int8Array } | null;
+  pauseMenuOpen: boolean;
+  saveDialog: 'save' | 'load' | null;
+  toast: { text: string; kind: 'info' | 'error'; at: number } | null;
+
+  applyFrame: (f: SimFrame) => void;
+}
+
+export const useSim = create<SimState>()((set) => ({
+  backend: null,
+  phase: 'menu',
+  tick: 0,
+  speed: 1,
+  paused: true,
+  player: -1,
+  revision: 0,
+  prices: null,
+  fieldCount: 0,
+  data: null,
+  relations: null,
+  pauseMenuOpen: false,
+  saveDialog: null,
+  toast: null,
+
+  applyFrame: (f) =>
+    set(() => ({
+      tick: f.tick,
+      speed: f.speed,
+      paused: f.paused,
+      player: f.player,
+      prices: f.prices,
+      ...(f.countries ? { data: f.countries, fieldCount: f.fieldCount, revision: f.revision } : {}),
+    })),
+}));
+
+/** Bir ülkenin canlı alan değeri (veri yoksa NaN). */
+export function field(s: Pick<SimState, 'data' | 'fieldCount'>, index: number, f: number): number {
+  if (!s.data || index < 0) return NaN;
+  return s.data[index * s.fieldCount + f] ?? NaN;
+}
+
+export function toast(text: string, kind: 'info' | 'error' = 'info') {
+  useSim.setState({ toast: { text, kind, at: performance.now() } });
+}

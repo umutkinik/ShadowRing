@@ -3,8 +3,9 @@
 Gerçek zamanlı küresel strateji (Real-Time Grand Strategy) — **Tauri v2 + Rust + Three.js**.
 Hedef platformlar: Windows x64, macOS (Apple Silicon & Intel). Dağıtım: Steam.
 
-> Durum: **Faz 1 tamam** — workspace iskeleti, gerçek topografyalı 3D dünya haritası, ülke seçimi,
-> ayarlar, askeri HUD, 5 dil (EN varsayılan · TR · RU · ZH · AR/RTL).
+> Durum: **Faz 2 tamam** — gerçek verili ekonomi simülasyonu (242 ülke), sabit tick döngüsü
+> (duraklat/1x/2x/4x), ikili kare akışı, `.ww3save` kayıt sistemi, mod klasörü, Ekonomi/Diplomasi
+> harita modları, ana menü + oyun içi HUD. (Faz 1: 3D harita, ayarlar, 5 dil.)
 
 ## Hızlı başlangıç
 
@@ -13,6 +14,8 @@ npm install
 npm run tauri:dev        # masaüstü uygulaması (Rust + WebView)
 npm run dev              # yalnızca tarayıcı önizlemesi (http://localhost:1420)
 npm run check:rust       # cargo check + cargo test (tüm workspace)
+npm run build:wasm       # ww3-core → WebAssembly (tarayıcı önizlemesi; çıktı repoda hazır)
+npm run data:countries   # data/countries.json + blocs.json'ı World Bank'tan yeniden üret
 npm run build            # tsc + vite üretim derlemesi
 npm run tauri:build      # .msi/.exe (Windows) · .dmg/.app (macOS)
 ```
@@ -32,11 +35,17 @@ IIIWorldWar/
 │   │   │   ├── lib.rs
 │   │   │   ├── country.rs     #   CountryId, CountryMeta (çok dilli adlar)
 │   │   │   ├── map.rs         #   WorldMap: ülke ID raster'ı + WW3M ikili format
-│   │   │   └── geo/           #   GeoJSON okuyucu, eşdikdörtgen projeksiyon, rayon rasterleştirici
-│   │   │   # Faz 2: sim/ (tick döngüsü) · economy/ · data/ (countries.json) · save/ (.ww3save)
+│   │   │   ├── geo/           #   GeoJSON okuyucu, eşdikdörtgen projeksiyon, rayon rasterleştirici
+│   │   │   ├── data.rs        #   countries.json / blocs.json + mod yamaları (derin birleştirme)
+│   │   │   ├── state.rs       #   GameState (kayda yazılan her şey), tarih
+│   │   │   ├── economy.rs     #   bütçe, enflasyon, kaynaklar, dünya piyasası, askeri üretim
+│   │   │   ├── sim.rs         #   sabit tick döngüsü, komutlar, ekonomik oto-pilot
+│   │   │   ├── snapshot.rs    #   WW3F ikili kare (ön yüze akış)
+│   │   │   └── save.rs        #   .ww3save = başlık JSON + zstd(bincode(GameState))
 │   │   │   # Faz 3: military/ · pathfinding/ (A*) · logistics/ · ai/ (Utility-AI) · fow/
 │   │   ├── examples/bake_map.rs   # tarayıcı önizlemesi için haritayı önceden pişirir
 │   │   └── tests/natural_earth.rs # gerçek veriyle uçtan uca test
+│   ├── ww3-wasm/              # ✅ ww3-core'un WebAssembly bağlaması (tarayıcı önizlemesi)
 │   ├── ww3-net/               # Faz 4: ortak ağ protokolü (bincode mesajları)
 │   └── ww3-server/            # Faz 4: yetkili (authoritative) sunucu — Axum/Tokio WS
 │
@@ -45,8 +54,10 @@ IIIWorldWar/
 │   │   ├── lib.rs             #   Builder, setup, arka planda harita üretimi
 │   │   ├── commands.rs        #   IPC komutları (JSON küçük veri · ikili büyük veri)
 │   │   ├── settings.rs        #   settings.json, pencere modu, dil doğrulama
-│   │   └── world.rs           #   WorldMap önbelleği
-│   │   # Faz 2: save.rs, mods.rs, sim_bridge.rs (Channel akışı)
+│   │   ├── world.rs           #   WorldMap + GameData önbelleği
+│   │   ├── sim_host.rs        #   simülasyon iş parçacığı + Channel ile ikili kare akışı
+│   │   ├── saves.rs           #   <app_data>/saves/*.ww3save
+│   │   └── mods.rs            #   <app_data>/mods/<mod>/ (Workshop uyumlu)
 │   │   # Faz 4: steam.rs (steamworks-rs), lan.rs (mdns-sd)
 │   ├── capabilities/default.json
 │   ├── icons/                 #   `npx tauri icon assets/branding/app-icon.png` ile üretildi
@@ -63,17 +74,22 @@ IIIWorldWar/
 │   ├── hud/                   #   React + Tailwind askeri HUD
 │   ├── i18n/                  #   tipli sözlükler: en (kaynak), tr, ru, zh, ar
 │   ├── ipc/                   #   Rust köprüsü + paylaşılan tipler
+│   ├── sim/                   #   simülasyon arka uçları (Tauri / WASM), kare çözücü, denetleyici
 │   ├── store/                 #   Zustand
 │   └── boot.ts
 │
-├── data/geo/countries_50m.geojson   # Natural Earth 1:50m (inceltilmiş, 5 dilde adlar)
+├── data/
+│   ├── geo/countries_50m.geojson   # Natural Earth 1:50m (inceltilmiş, 5 dilde adlar)
+│   ├── countries.json         # ekonomi / kaynak / askeri başlangıç verisi
+│   └── blocs.json             # NATO, AB, BRICS, KGAÖ, ŞİÖ, KİK, ASEAN + ikili ilişkiler
 ├── public/
 │   ├── textures/heightmap.png · normalmap.webp   # gerçek topografya (4096×2048)
 │   └── map/                   # bake_map çıktısı (yalnızca tarayıcı önizlemesi)
 ├── tools/
 │   ├── geo/slim_countries.py
+│   ├── data/build_countries.py
 │   └── topography/build_heightmap.py
-└── mods/                      # Faz 2: Steam Workshop uyumlu JSON/TOML mod klasörü
+└── scripts/build-wasm.sh
 ```
 
 ## Mimari notları
@@ -84,6 +100,24 @@ GPU'ya `R16UI` doku olarak yüklenir. Siyasi renkler, sınırlar, kıyılar, far
 vurgusu tamamen fragment shader'da ID → palet aramasıyla çizilir; harita modu değiştirmek yalnızca
 palet dokusunu/uniform'u güncellemektir. Yakın zoom'da sınırlar bilineer "bölge üyeliği" alanıyla
 pürüzsüzleştirilir (piksel merdiveni yok, sabit ekran kalınlığı).
+
+**Simülasyon (Faz 2).** 1 tick = 1 oyun saati, ekonomi günde bir güncellenir (242 ülke ≈ 0,1 ms/gün,
+rayon ile paralel). Gerçek zamana bağlama sürücünün işidir: masaüstünde Tauri sürecindeki bir Rust
+iş parçacığı, tarayıcıda aynı kodun WASM derlemesi, Faz 4'te yetkili sunucu. Oyuncu eylemleri
+`Command` olarak kuyruğa girer ve bir sonraki tick'te uygulanır → simülasyon deterministiktir
+(testler: aynı girdiler → aynı durum; kaydet/yükle sonrası gelecek birebir aynı). Kareler `WW3F`
+ikili formatında akar: saat ilerlerken 64 baytlık başlık, ülke verisi (~31 KB) yalnızca günlük
+güncellemede.
+
+**Veri.** `data/countries.json`, World Bank göstergelerinden (GSYİH, nüfus, büyüme, enflasyon, vergi,
+borç, askeri harcama/personel, sanayi payları, petrol/gaz rantları, ekilebilir arazi) ve elle
+derlenmiş yaklaşık tablolardan (SIPRI nükleer başlıklar, worldsteel çelik, USGS nadir toprak,
+petrol/gaz üretimi, büyük orduların teçhizatı) üretilir. Eksik alanları motor türetir. Başlangıçta
+dünya kaynak tüketimi üretime kalibre edilir; fiyatlar talep/arz oranına göre değişir.
+
+**Mod'lar.** `<app_data>/mods/<mod>/` altına `mod.json` + kısmi `countries.json` / `blocs.json`.
+Örnek: `{"countries": {"TUR": {"military": {"tanks": 3000}}}}` yalnızca o değeri değiştirir.
+Bozuk mod oyunu açılmaz hale getirmez; Ayarlar → Modlar'da hata olarak görünür.
 
 **Seçim (raycast).** Işın, yükseklik haritasıyla iteratif olarak kesiştirilir; ülke, CPU'daki aynı
 ID raster'ından okunur — GPU okuma (readPixels) gerekmez.
@@ -111,12 +145,15 @@ sunar; gerekirse `slim_countries.py` kaynağı değiştirilerek seçilebilir.
 | Teker | İmlece doğru yakınlaş/uzaklaş |
 | Çift tık | Ülkeye odaklan |
 | WASD / oklar · R/F | Kaydır · yakınlaş/uzaklaş |
-| F1–F3 | Siyasi / Arazi / Bölgesel harita modu |
-| Esc | Seçimi kaldır → Ayarlar |
+| F1–F5 | Siyasi / Arazi / Bölgesel / Ekonomi / Diplomasi harita modu |
+| Boşluk · 1 / 2 / 3 | Duraklat/devam · hız 1x / 2x / 4x |
+| Ctrl+S | Hızlı kayıt |
+| Esc | Seçimi kaldır → duraklatma menüsü (kaydet / yükle / ayarlar) |
 | Home | Kamerayı sıfırla |
 
 ## Veri lisansları
 
 - Natural Earth — kamu malı.
+- World Bank Open Data — CC BY 4.0. SIPRI / worldsteel / USGS / EIA değerleri yuvarlanmış atıflı tahminlerdir.
 - AWS Terrain Tiles (Mapzen/Tilezen) — SRTM, GMTED2010, ETOPO1 vb. açık kaynaklar; atıf: Mapzen.
 - Yazı tipleri (Rajdhani, JetBrains Mono, Roboto Condensed, Noto Sans Arabic) — SIL OFL.

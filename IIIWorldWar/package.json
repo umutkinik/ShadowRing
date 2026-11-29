@@ -13,7 +13,9 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "bake:map": "cargo run -p ww3-core --example bake_map --release",
-    "check:rust": "cargo check --workspace && cargo test --workspace"
+    "check:rust": "cargo check --workspace && cargo test --workspace",
+    "build:wasm": "bash scripts/build-wasm.sh",
+    "data:countries": "python3 tools/data/build_countries.py"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",

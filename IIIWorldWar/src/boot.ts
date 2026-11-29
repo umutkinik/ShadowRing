@@ -4,6 +4,7 @@ import { getAppInfo, loadCountries, loadIdRaster, loadSettings } from './ipc/bri
 import { loadHeightField, loadTexture } from './engine/assets';
 import type { EngineAssets } from './engine/Engine';
 import { useGame } from './store/gameStore';
+import { initSim } from './sim/controller';
 
 let bootPromise: Promise<EngineAssets> | null = null;
 
@@ -27,6 +28,8 @@ async function run(): Promise<EngineAssets> {
     ]);
     const [countries, raster] = await Promise.all([loadCountries(), loadIdRaster()]);
     useGame.setState({ countries });
+    // Simülasyon arka ucu: masaüstünde Rust iş parçacığı, tarayıcıda Rust→WASM.
+    await initSim(countries);
 
     g.setStage('textures');
     const [heights, normalTex] = await texturesP;

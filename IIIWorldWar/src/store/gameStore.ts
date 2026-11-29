@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { AppInfo, CountryId, CountryMeta, GameSettings } from '../ipc/types';
 import { DEFAULT_SETTINGS } from '../ipc/types';
 
-export type MapMode = 'political' | 'terrain' | 'region' | 'logistics' | 'diplomacy' | 'intel';
+export type MapMode = 'political' | 'terrain' | 'region' | 'economy' | 'diplomacy' | 'logistics' | 'intel';
 
 export interface MapModeInfo {
   id: MapMode;
@@ -15,9 +15,10 @@ export const MAP_MODES: MapModeInfo[] = [
   { id: 'political', hotkey: 'F1' },
   { id: 'terrain', hotkey: 'F2' },
   { id: 'region', hotkey: 'F3' },
-  { id: 'logistics', hotkey: 'F4', phase: 3 },
-  { id: 'diplomacy', hotkey: 'F5', phase: 2 },
-  { id: 'intel', hotkey: 'F6', phase: 3 },
+  { id: 'economy', hotkey: 'F4' },
+  { id: 'diplomacy', hotkey: 'F5' },
+  { id: 'logistics', hotkey: 'F6', phase: 3 },
+  { id: 'intel', hotkey: 'F7', phase: 3 },
 ];
 
 export type LoadStage = 'boot' | 'settings' | 'map' | 'textures' | 'gpu' | 'ready' | 'error';

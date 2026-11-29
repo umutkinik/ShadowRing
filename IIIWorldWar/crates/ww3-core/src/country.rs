@@ -48,6 +48,9 @@ pub struct CountryMeta {
     pub bbox: [f64; 4],
     /// ID raster'ında kapladığı piksel sayısı (alan tahmini ve LOD için).
     pub pixel_count: u32,
+    /// Denize kıyısı var mı (ID raster'ından hesaplanır).
+    #[serde(default)]
+    pub coastal: bool,
 }
 
 impl CountryMeta {

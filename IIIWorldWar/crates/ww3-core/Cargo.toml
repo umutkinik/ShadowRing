@@ -11,8 +11,15 @@ authors.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-rayon.workspace = true
+rayon = { workspace = true, optional = true }
 log.workspace = true
+bincode = { version = "2", default-features = false, features = ["std", "serde"] }
+ruzstd = "0.8"
+
+[features]
+default = ["parallel"]
+# Çok çekirdekli (rayon) harita rasterleştirme ve ekonomi güncellemesi. WASM'de kapalı.
+parallel = ["dep:rayon"]
 
 [dev-dependencies]
 flate2 = "1"

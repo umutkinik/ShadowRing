@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ww3-core", "src-tauri"]
+members = ["crates/ww3-core", "crates/ww3-wasm", "src-tauri"]
 # Faz 4'te eklenecek: "crates/ww3-server", "crates/ww3-net"
 
 [workspace.package]

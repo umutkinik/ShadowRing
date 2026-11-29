@@ -74,6 +74,29 @@ export function regionColor(c: CountryMeta): RGB {
   return base.map((v) => Math.max(0, Math.min(255, v + j))) as RGB;
 }
 
+/** Kişi başı GSYİH → renk (log ölçek, $300 … $100 000). */
+export function economyColor(gdpPerCapita: number): RGB {
+  if (!Number.isFinite(gdpPerCapita) || gdpPerCapita <= 0) return [90, 94, 100];
+  const t = Math.min(Math.max((Math.log10(gdpPerCapita) - 2.5) / 2.5, 0), 1);
+  return ramp(t, ['#7a2b2b', '#b0603a', '#c9a23f', '#5f9a4a', '#3fa0a8']);
+}
+
+/** İlişki (−100 … 100) → kırmızı / gri / mavi; kendisi altın. */
+export function relationColor(rel: number, self: boolean): RGB {
+  if (self) return hex('#e0b85a');
+  const t = (Math.min(Math.max(rel, -100), 100) + 100) / 200;
+  return ramp(t, ['#b8322a', '#c0703a', '#6b7178', '#4f86b8', '#2f6fd0']);
+}
+
+function ramp(t: number, stops: string[]): RGB {
+  const x = t * (stops.length - 1);
+  const i = Math.min(Math.floor(x), stops.length - 2);
+  const f = x - i;
+  const a = hex(stops[i]);
+  const b = hex(stops[i + 1]);
+  return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * f)) as RGB;
+}
+
 /** RGBA8 palet verisi üretir; indeks 0 (okyanus) kullanılmaz. */
 export function buildPalette(countries: CountryMeta[], color: (c: CountryMeta) => RGB): Uint8Array {
   const data = new Uint8Array((countries.length + 1) * 4);

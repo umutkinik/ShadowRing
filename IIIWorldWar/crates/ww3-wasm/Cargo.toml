@@ -1,0 +1,18 @@
+[package]
+name = "ww3-wasm"
+description = "III World War — ww3-core'un WebAssembly bağlaması (tarayıcı önizlemesi / web demo)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ww3-core = { path = "../ww3-core", default-features = false }
+serde_json.workspace = true
+# wasm-bindgen-cli sürümüyle birebir aynı olmalı (scripts/build-wasm.sh)
+wasm-bindgen = "=0.2.100"

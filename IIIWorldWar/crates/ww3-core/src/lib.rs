@@ -6,18 +6,24 @@
 //! Bu yüzden burada `tauri`, `three`, pencere ya da dosya sistemi bağımlılığı **olamaz**:
 //! girdi olarak bayt/dize alır, çıktı olarak düz veri yapıları ve ikili tamponlar üretir.
 //!
-//! ## Faz 1 kapsamı
-//! - [`geo`]: GeoJSON ayrıştırma, eşdikdörtgen projeksiyon ve paralel (rayon) tarama-çizgisi
-//!   rasterleştirici.
-//! - [`map`]: Ülke kimlik haritası (`u16` ID raster'ı) + ülke meta verisi ve ikili IPC formatı.
+//! ## Modüller
+//! - Faz 1 — [`geo`]: GeoJSON, projeksiyon, paralel rasterleştirici · [`map`]: ülke ID raster'ı.
+//! - Faz 2 — [`data`]: countries.json / blocs.json + mod yamaları · [`state`]: oyun durumu ·
+//!   [`economy`]: ekonomi/kaynak/üretim · [`sim`]: sabit tick döngüsü, komutlar, oto-pilot ·
+//!   [`snapshot`]: ikili kare (`WW3F`) · [`save`]: `.ww3save` (bincode + zstd).
+//! - Faz 3 (plan): `military`, `pathfinding` (A*), `logistics`, `ai` (Utility-AI), `fow`.
 //!
-//! ## Sonraki fazlar (yer tutucu modüller değil, plan)
-//! - Faz 2: `sim` (sabit tick döngüsü), `economy`, `data` (countries.json), `save` (.ww3save)
-//! - Faz 3: `military`, `pathfinding` (A*), `logistics`, `ai` (Utility-AI), `fow`
+//! `parallel` özelliği (varsayılan) rayon ile çok çekirdekli çalışır; WASM derlemesinde kapalıdır.
 
 pub mod country;
+pub mod data;
+pub mod economy;
 pub mod geo;
 pub mod map;
+pub mod save;
+pub mod sim;
+pub mod snapshot;
+pub mod state;
 
 pub use country::{CountryId, CountryMeta};
 pub use map::{WorldMap, WorldMapError};
