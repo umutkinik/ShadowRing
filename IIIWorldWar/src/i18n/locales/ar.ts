@@ -284,4 +284,6 @@ export const ar: Messages = {
   'legend.fullSupply': "إمداد كامل",
   'legend.hidden': "مخفي",
   'legend.visible': "مرئي",
+  'interface.textScale': "حجم النص",
+  'interface.textScale.hint': "النص فقط؛ تبقى اللوحات بحجمها. الاختصار: Ctrl/⌘ مع + / −",
 };

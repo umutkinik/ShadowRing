@@ -284,4 +284,6 @@ export const en = {
   'legend.fullSupply': "Full supply",
   'legend.hidden': "Hidden",
   'legend.visible': "Visible",
+  'interface.textScale': "Text size",
+  'interface.textScale.hint': "Text only — panels keep their size. Shortcut: Ctrl/⌘ and + / −",
 } as const;

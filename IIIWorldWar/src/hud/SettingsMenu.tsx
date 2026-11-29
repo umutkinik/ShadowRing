@@ -124,6 +124,9 @@ export function SettingsMenu() {
     if (open) {
       setDraft(current);
       setErr(null);
+    } else {
+      // İptal edilen canlı önizlemeyi geri al
+      document.documentElement.style.setProperty('--text-scale', String(current.interface.textScale || 1));
     }
   }, [open, current]);
 
@@ -294,6 +297,20 @@ export function SettingsMenu() {
                     { value: 1.5, label: '150%' },
                     { value: 2, label: '200%' },
                   ]}
+                />
+              </Field>
+              <Field label={t('interface.textScale')} hint={t('interface.textScale.hint')}>
+                <Slider
+                  value={d.interface.textScale}
+                  min={0.85}
+                  max={1.6}
+                  step={0.05}
+                  onChange={(textScale) => {
+                    patch('interface', { textScale });
+                    // Canlı önizleme: kaydırırken yazılar hemen değişir (İptal eski değere döner)
+                    document.documentElement.style.setProperty('--text-scale', String(textScale));
+                  }}
+                  format={(v) => `${Math.round(v * 100)}%`}
                 />
               </Field>
               <Field label={t('interface.cameraSpeed')}>

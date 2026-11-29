@@ -283,4 +283,6 @@ export const ru: Messages = {
   'legend.fullSupply': "Полное",
   'legend.hidden': "Скрыто",
   'legend.visible': "Видно",
+  'interface.textScale': "Размер текста",
+  'interface.textScale.hint': "Только текст, панели не меняются. Клавиши: Ctrl/⌘ и + / −",
 };

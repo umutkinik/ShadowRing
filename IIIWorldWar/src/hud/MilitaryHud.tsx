@@ -74,7 +74,7 @@ export function UnitPanel() {
           ) : null,
         )}
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-3 text-[0.65rem]">
+      <div className="mt-2 grid grid-cols-3 gap-3 text-[calc(0.75rem*var(--text-scale,1))]">
         {(
           [
             ['units.strength', 'str'],
@@ -83,7 +83,7 @@ export function UnitPanel() {
           ] as const
         ).map(([label, k]) => (
           <div key={k}>
-            <div className="hud-label !text-[0.6rem]">
+            <div className="hud-label !text-[calc(0.72rem*var(--text-scale,1))]">
               {t(label)} · {Math.round(avg(k) * 100)}%
             </div>
             <Bar value={avg(k)} tone={k} />
@@ -106,7 +106,7 @@ export function UnitPanel() {
           ))}
         </div>
       )}
-      <div className="mt-1 text-[0.6rem] text-ink-600">{t('units.hint')}</div>
+      <div className="mt-1 text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">{t('units.hint')}</div>
     </div>
   );
 }

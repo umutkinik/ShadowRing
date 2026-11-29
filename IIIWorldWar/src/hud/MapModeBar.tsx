@@ -56,7 +56,7 @@ export function StatusBar() {
         <div className="text-base leading-tight font-bold">
           {hovered ? countryName(hovered, lang) : lonLat ? t('status.intlWaters') : '—'}
         </div>
-        <div className="font-mono text-[0.7rem] text-olive-400">{lonLat ? formatLonLat(lonLat, lang) : ''}</div>
+        <div className="font-mono text-[calc(0.78rem*var(--text-scale,1))] text-olive-400">{lonLat ? formatLonLat(lonLat, lang) : ''}</div>
       </div>
     </div>
   );

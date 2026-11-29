@@ -284,4 +284,6 @@ export const zh: Messages = {
   'legend.fullSupply': "满补给",
   'legend.hidden': "未知",
   'legend.visible': "可见",
+  'interface.textScale': "文字大小",
+  'interface.textScale.hint': "仅文字，面板大小不变。快捷键：Ctrl/⌘ 加 + / −",
 };

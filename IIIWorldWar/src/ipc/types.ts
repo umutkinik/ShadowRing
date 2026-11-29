@@ -44,6 +44,8 @@ export interface GameSettings {
   };
   interface: {
     uiScale: number;
+    /** Yalnızca yazı boyutu çarpanı (0.85–1.6) */
+    textScale: number;
     language: string;
     edgePan: boolean;
     cameraPanSpeed: number;
@@ -61,7 +63,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     fpsLimit: 0,
     showFps: false,
   },
-  interface: { uiScale: 0, language: 'en', edgePan: false, cameraPanSpeed: 1 },
+  interface: { uiScale: 0, textScale: 1.15, language: 'en', edgePan: false, cameraPanSpeed: 1 },
 };
 
 export interface AppInfo {

@@ -150,6 +150,7 @@ export class Engine {
     const prev = this.settings;
     this.settings = s;
     const g = s.graphics;
+    this.labels.textScale = this.units.textScale = s.interface.textScale || 1;
     this.map.setQuality(g.terrainQuality);
     this.map.setExaggeration(g.terrainExaggeration);
     if (!this.composer || prev.graphics.antialiasing !== g.antialiasing || prev.graphics.bloom !== g.bloom) {
@@ -430,6 +431,7 @@ export class Engine {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.type === 'keydown') {
+        if (e.ctrlKey || e.metaKey) return; // Ctrl/⌘ kısayolları (metin boyutu, hızlı kayıt) kamerayı oynatmasın
         this.keys.add(e.code);
         if (e.code === 'Home') this.cam.reset();
       } else this.keys.delete(e.code);

@@ -393,6 +393,8 @@ export class UnitLayer {
   private frameAt = 0;
   private interval = 160;
   private clusters: Cluster[] = [];
+  /** Oyuncunun metin boyutu ayarı (sayaç boyutu) */
+  textScale = 1;
 
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -548,7 +550,7 @@ export class UnitLayer {
     const t = this.progress(performance.now());
     const near = distance < NEAR_LOD_DISTANCE;
     const worldPerPx = (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.max(viewportH, 1);
-    const ch = near ? COUNTER_H * 0.85 : COUNTER_H;
+    const ch = Math.round((near ? COUNTER_H * 0.85 : COUNTER_H) * this.textScale);
     const cw = Math.round(ch * COUNTER_ASPECT);
     this.counterMat.uniforms.uSize.value.set(cw * worldPerPx, ch * worldPerPx);
     this.counterMat.uniforms.uPx.value.set(cw, ch);
@@ -685,14 +687,14 @@ export class UnitLayer {
 
   /** Ekran noktasındaki kendi sayacının (kümenin) tüm birimleri. */
   pickAt(sx: number, sy: number): number[] | null {
-    const cw = COUNTER_H * COUNTER_ASPECT;
+    const cw = COUNTER_H * COUNTER_ASPECT * this.textScale;
     let best: Cluster | null = null;
     let bd = Infinity;
     for (const c of this.clusters) {
       if (!(c.flags & UF.OWN)) continue;
       const dx = Math.abs(c.sx - sx);
       const dy = Math.abs(c.sy - sy);
-      if (dx <= cw * 0.55 && dy <= COUNTER_H * 0.9 && dx * dx + dy * dy < bd) {
+      if (dx <= cw * 0.55 && dy <= COUNTER_H * this.textScale * 0.9 && dx * dx + dy * dy < bd) {
         bd = dx * dx + dy * dy;
         best = c;
       }

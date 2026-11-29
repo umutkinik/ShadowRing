@@ -283,4 +283,6 @@ export const tr: Messages = {
   'legend.fullSupply': "Tam ikmal",
   'legend.hidden': "Görünmez",
   'legend.visible': "Görünür",
+  'interface.textScale': "Metin boyutu",
+  'interface.textScale.hint': "Yalnızca yazılar; paneller aynı kalır. Kısayol: Ctrl/⌘ ve + / −",
 };

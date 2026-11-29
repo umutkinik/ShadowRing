@@ -25,6 +25,8 @@ export class LabelLayer {
   private lang: Language = 'en';
   private texts = new Map<number, string>();
   enabled = true;
+  /** Oyuncunun metin boyutu ayarı */
+  textScale = 1;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -87,7 +89,7 @@ export class LabelLayer {
       const spaced = languageInfo(this.lang).letterSpacing;
       // CJK glifleri ~2 kat geniş; Arapça harfler bitişik ve aralıksız yazılmalı.
       const glyphW = this.lang === 'zh' ? 1.15 : spaced ? 0.78 : 0.62;
-      const size = Math.min(screenW / (text.length * glyphW), 30);
+      const size = Math.min((screenW / (text.length * glyphW)) * Math.min(this.textScale, 1.25), 30 * this.textScale);
       if (size < 9) continue;
 
       ctx.font = `600 ${size.toFixed(1)}px ${LABEL_FONT_STACK}`;

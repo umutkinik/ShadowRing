@@ -30,6 +30,14 @@
   --color-alert-500: #d8493a;
   --color-radar-400: #8fce6e;
   --color-khaki: #ddd3b0;
+
+  /* Yazı boyutları oyuncunun "Metin boyutu" ayarıyla (--text-scale) ölçeklenir; düzen (rem) aynı kalır. */
+  --text-xs: calc(0.78rem * var(--text-scale, 1));
+  --text-sm: calc(0.9rem * var(--text-scale, 1));
+  --text-base: calc(1rem * var(--text-scale, 1));
+  --text-lg: calc(1.125rem * var(--text-scale, 1));
+  --text-xl: calc(1.25rem * var(--text-scale, 1));
+  --text-2xl: calc(1.5rem * var(--text-scale, 1));
 }
 
 /* UI ölçeği: tüm rem tabanlı Tailwind ölçüleri --ui-scale ile birlikte büyür (1080p/2K/4K). */
@@ -93,7 +101,7 @@ body,
     text-shadow: 0 1px 0 #000, 0 0 10px rgb(0 0 0 / 0.6);
   }
   .hud-label {
-    font-size: 0.74rem;
+    font-size: calc(0.78rem * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.03em;
     text-transform: uppercase;

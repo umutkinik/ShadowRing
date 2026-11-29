@@ -91,6 +91,8 @@ pub const DEFAULT_LANGUAGE: &str = "en";
 pub struct InterfaceSettings {
     /// 0 = otomatik (1080p → 1.0, 1440p → 1.25, 2160p → 1.5).
     pub ui_scale: f32,
+    /// Yalnızca yazı boyutu çarpanı (0.85–1.6); panel düzeni aynı kalır.
+    pub text_scale: f32,
     pub language: String,
     pub edge_pan: bool,
     pub camera_pan_speed: f32,
@@ -98,7 +100,7 @@ pub struct InterfaceSettings {
 
 impl Default for InterfaceSettings {
     fn default() -> Self {
-        Self { ui_scale: 0.0, language: DEFAULT_LANGUAGE.into(), edge_pan: false, camera_pan_speed: 1.0 }
+        Self { ui_scale: 0.0, text_scale: 1.15, language: DEFAULT_LANGUAGE.into(), edge_pan: false, camera_pan_speed: 1.0 }
     }
 }
 
@@ -125,6 +127,7 @@ impl GameSettings {
             i.ui_scale = i.ui_scale.clamp(0.75, 2.5);
         }
         i.camera_pan_speed = finite_or(i.camera_pan_speed, 1.0).clamp(0.25, 4.0);
+        i.text_scale = finite_or(i.text_scale, 1.15).clamp(0.85, 1.6);
         if !SUPPORTED_LANGUAGES.contains(&i.language.as_str()) {
             i.language = DEFAULT_LANGUAGE.into();
         }

@@ -43,7 +43,7 @@ export function MainMenu() {
           <MenuButton onClick={() => setSettingsOpen(true)}>{t('menu.settings')}</MenuButton>
           {inTauri && <MenuButton onClick={() => quitApp()}>{t('menu.quit')}</MenuButton>}
         </div>
-        <div className="mt-8 font-mono text-[0.65rem] text-ink-600">
+        <div className="mt-8 font-mono text-[calc(0.75rem*var(--text-scale,1))] text-ink-600">
           v{app?.version} · {backend ? t(backend === 'native' ? 'menu.backend.native' : 'menu.backend.wasm') : '…'}
         </div>
       </div>
@@ -144,7 +144,7 @@ export function SaveDialog() {
       <div className="hud-panel flex max-h-[80vh] w-[36rem] flex-col" data-testid="save-dialog">
         <div className="hud-ribbon flex items-center justify-between px-5 py-2.5">
           <h2 className="hud-title text-xl">{t(mode === 'save' ? 'save.titleSave' : 'save.titleLoad')}</h2>
-          <span className="font-mono text-[0.65rem] text-ink-600">
+          <span className="font-mono text-[calc(0.75rem*var(--text-scale,1))] text-ink-600">
             {t(backend === 'native' ? 'save.storageNative' : 'save.storageWeb')}
           </span>
         </div>
@@ -183,10 +183,10 @@ export function SaveDialog() {
               <li key={s.id} className="flex items-center gap-3 border-b border-ink-700/70 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{s.header.name}</div>
-                  <div className="font-mono text-[0.7rem] text-olive-400">
+                  <div className="font-mono text-[calc(0.78rem*var(--text-scale,1))] text-olive-400">
                     {c ? countryName(c, lang) : '—'} · {formatGameDate(tickToDate(s.header.tick), lang)}
                   </div>
-                  <div className="font-mono text-[0.6rem] text-ink-600">
+                  <div className="font-mono text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">
                     {new Date(s.header.savedAtMs).toLocaleString(lang)} · {(s.size / 1024).toFixed(0)} KB
                   </div>
                 </div>
@@ -279,7 +279,7 @@ export function MapLegend() {
     <div className="hud-panel pointer-events-none absolute end-2 bottom-16 w-64 px-3 py-2" data-testid="legend">
       <div className="hud-label">{title}</div>
       <div className="mt-1.5 h-2 w-full" style={{ background: gradient }} />
-      <div className="mt-1 flex justify-between font-mono text-[0.6rem] text-ink-600">
+      <div className="mt-1 flex justify-between font-mono text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">
         <span>{lo}</span>
         <span>{hi}</span>
       </div>

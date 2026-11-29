@@ -89,7 +89,7 @@ function PolicySlider({
         <span className="hud-label">{label}</span>
         <span className="font-mono text-sm text-brass-300">
           {formatPercent(v, lang)}
-          <span className="ms-2 text-[0.65rem] text-ink-600">({formatPercent(base, lang)})</span>
+          <span className="ms-2 text-[calc(0.75rem*var(--text-scale,1))] text-ink-600">({formatPercent(base, lang)})</span>
         </span>
       </div>
       <input
@@ -273,7 +273,7 @@ function Economy({ index, detail, isPlayer }: { index: number; detail: CountryDe
                   onClick={() => command({ type: 'buildFactory', country: index, kind })}
                 >
                   <span>{t('econ.build', { kind: t(kind === 'civilian' ? 'econ.civilian' : 'econ.military') })}</span>
-                  <span className="font-mono text-[0.6rem] text-olive-400">
+                  <span className="font-mono text-[calc(0.72rem*var(--text-scale,1))] text-olive-400">
                     {t('econ.cost', {
                       cost: formatUsdCompact(detail.factoryCosts[k], lang),
                       days: detail.factoryDays[k],
@@ -282,7 +282,7 @@ function Economy({ index, detail, isPlayer }: { index: number; detail: CountryDe
                 </button>
               ))}
             </div>
-            <div className="mt-1 text-end font-mono text-[0.6rem] text-ink-600">
+            <div className="mt-1 text-end font-mono text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">
               {t('econ.slots', { used: detail.construction.length, max: detail.constructionSlots })}
             </div>
           </>
@@ -359,7 +359,7 @@ function Economy({ index, detail, isPlayer }: { index: number; detail: CountryDe
           </div>
         </Section>
       )}
-      {!isPlayer && <div className="mt-2 text-[0.65rem] text-ink-600">{t('econ.playerOnly')}</div>}
+      {!isPlayer && <div className="mt-2 text-[calc(0.75rem*var(--text-scale,1))] text-ink-600">{t('econ.playerOnly')}</div>}
     </>
   );
 }
@@ -417,7 +417,7 @@ function Military({ index, detail, isPlayer }: { index: number; detail: CountryD
             {UNIT_KINDS.map((k, i) => (
               <button
                 key={k}
-                className="hud-btn flex flex-col items-center !px-1 !py-1 text-[0.65rem]"
+                className="hud-btn flex flex-col items-center !px-1 !py-1 text-[calc(0.75rem*var(--text-scale,1))]"
                 disabled={!detail.recruitable[i]}
                 data-testid={`recruit-${k}`}
                 onClick={() => sim.command({ type: 'recruit', country: index, kind: k })}
@@ -427,7 +427,7 @@ function Military({ index, detail, isPlayer }: { index: number; detail: CountryD
               </button>
             ))}
           </div>
-          <div className="mt-1 text-[0.6rem] text-ink-600">{t('mil.recruitHint')}</div>
+          <div className="mt-1 text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">{t('mil.recruitHint')}</div>
         </Section>
       )}
       {EQ_GROUPS.map(([title, keys]) => (

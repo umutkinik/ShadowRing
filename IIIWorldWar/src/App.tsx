@@ -10,7 +10,8 @@ import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
 import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
 import { sim } from './sim/controller';
-import { useSim } from './store/simStore';
+import { toast, useSim } from './store/simStore';
+import { saveSettings } from './ipc/bridge';
 
 /** 1080p → 1.0, 1440p → ~1.33, 2160p → 2.0 (CSS piksel yüksekliğine göre). */
 function autoUiScale() {
@@ -19,6 +20,10 @@ function autoUiScale() {
 
 function useUiScale() {
   const uiScale = useGame((s) => s.settings.interface.uiScale);
+  const textScale = useGame((s) => s.settings.interface.textScale);
+  useEffect(() => {
+    document.documentElement.style.setProperty('--text-scale', String(textScale || 1));
+  }, [textScale]);
   useEffect(() => {
     const apply = () =>
       document.documentElement.style.setProperty('--ui-scale', String(uiScale > 0 ? uiScale : autoUiScale()));
@@ -45,6 +50,18 @@ function useHotkeys() {
         else if (g.selectedId) g.select(0);
         else if (s.phase === 'playing') useSim.setState({ pauseMenuOpen: !s.pauseMenuOpen });
         else if (s.phase === 'pick') useSim.setState({ phase: 'menu' });
+        return;
+      }
+      // Ctrl/Cmd + / − : metin boyutunu anında değiştir (ayarlara kaydedilir)
+      if ((e.ctrlKey || e.metaKey) && ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)) {
+        e.preventDefault();
+        const up = e.code === 'Equal' || e.code === 'NumpadAdd';
+        const cur = g.settings.interface.textScale || 1;
+        const next = Math.min(1.6, Math.max(0.85, Math.round((cur + (up ? 0.05 : -0.05)) * 100) / 100));
+        const settings = { ...g.settings, interface: { ...g.settings.interface, textScale: next } };
+        useGame.setState({ settings });
+        void saveSettings(settings).catch(() => undefined);
+        toast(`${Math.round(next * 100)}%`);
         return;
       }
       const playing =

@@ -83,7 +83,7 @@ function Chip({ icon, label, children, tone }: { icon: GameIconName; label: stri
     <div className="flex items-center gap-1.5 px-1.5" title={label}>
       <Icon name={icon} className="h-5 w-5 text-brass-400 drop-shadow-[0_1px_0_#000]" />
       <span
-        className={`text-[0.95rem] font-bold tabular-nums drop-shadow-[0_1px_0_#000] ${
+        className={`text-[calc(0.95rem*var(--text-scale,1))] font-bold tabular-nums drop-shadow-[0_1px_0_#000] ${
           tone === 'good' ? 'text-radar-400' : tone === 'bad' ? 'text-alert-500' : 'text-khaki'
         }`}
       >
