@@ -1,0 +1,92 @@
+# III World War masaüstü paketleri (macOS evrensel .dmg, Windows x64 kurulum) ve adanmış sunucu.
+# Elle (Actions → Run workflow) ya da `ww3-v*` etiketiyle çalışır. Çıktılar iş akışı eki olarak yüklenir.
+name: III World War → masaüstü paketleri
+
+on:
+  workflow_dispatch:
+    inputs:
+      steam:
+        description: Steam köprüsüyle derle (--features steam)
+        type: boolean
+        default: false
+  push:
+    tags: ['ww3-v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: IIIWorldWar
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-universal
+            conf: macos
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            bundle: target/universal-apple-darwin/release/bundle
+          - os: windows-latest
+            name: windows-x64
+            conf: windows
+            args: ''
+            rust_targets: x86_64-pc-windows-msvc
+            bundle: target/release/bundle
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: IIIWorldWar/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: IIIWorldWar
+      - run: npm ci
+      - name: Paketle
+        shell: bash
+        run: npm run tauri build -- ${{ matrix.args }} ${{ inputs.steam && format('--features steam --config src-tauri/tauri.steam.{0}.conf.json', matrix.conf) || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iii-world-war-${{ matrix.name }}
+          path: |
+            IIIWorldWar/${{ matrix.bundle }}/dmg/*.dmg
+            IIIWorldWar/${{ matrix.bundle }}/nsis/*.exe
+            IIIWorldWar/${{ matrix.bundle }}/msi/*.msi
+          if-no-files-found: error
+
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: IIIWorldWar
+      - run: cargo test --release -p ww3-core -p ww3-server
+      - run: cargo build --release -p ww3-server
+      - name: Sunucu paketini hazırla
+        shell: bash
+        run: |
+          mkdir -p dist-server/data/geo
+          cp target/release/ww3-server* dist-server/ 2>/dev/null || true
+          rm -f dist-server/*.d dist-server/*.pdb
+          cp data/countries.json data/blocs.json data/terrain.bin dist-server/data/
+          cp data/geo/countries_50m.geojson dist-server/data/geo/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ww3-server-${{ matrix.os }}
+          path: IIIWorldWar/dist-server
