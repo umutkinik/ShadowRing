@@ -498,4 +498,6 @@ export const zh: Messages = {
   'event.settled.annex': "{a} 吞并了 {b}。",
   'event.settled.puppet': "{a} 将 {b} 变为傀儡国。",
   'event.settled.liberate': "{a} 在获得赔款后释放了 {b}。",
+  'event.city': "{a} 占领了{x}！",
+  'warpanel.cities': "已占城市（60% 即胜）",
 };

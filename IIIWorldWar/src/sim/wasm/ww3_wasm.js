@@ -288,8 +288,9 @@ export class WasmSim {
      * @param {number} id_width
      * @param {number} id_height
      * @param {Uint8Array} terrain
+     * @param {string} cities_json
      */
-    constructor(meta_json, countries_json, blocs_json, ids, id_width, id_height, terrain) {
+    constructor(meta_json, countries_json, blocs_json, ids, id_width, id_height, terrain, cities_json) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
             const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
@@ -302,7 +303,9 @@ export class WasmSim {
             const len3 = WASM_VECTOR_LEN;
             const ptr4 = passArray8ToWasm0(terrain, wasm.__wbindgen_export_1);
             const len4 = WASM_VECTOR_LEN;
-            wasm.wasmsim_new(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, id_width, id_height, ptr4, len4);
+            const ptr5 = passStringToWasm0(cities_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+            const len5 = WASM_VECTOR_LEN;
+            wasm.wasmsim_new(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, id_width, id_height, ptr4, len4, ptr5, len5);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);

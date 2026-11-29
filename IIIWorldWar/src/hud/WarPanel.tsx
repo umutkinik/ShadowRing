@@ -129,6 +129,9 @@ export function WarPanel() {
                 </button>
                 <HoldBar value={f.weHold} tone="us" label={t('warpanel.weHold')} />
                 <HoldBar value={f.theyHold} tone="them" label={t('warpanel.theyHold')} />
+                {f.citiesTotal > 0 && (
+                  <HoldBar value={f.citiesHeld / f.citiesTotal} tone="us" label={t('warpanel.cities')} />
+                )}
               </div>
             );
           })}

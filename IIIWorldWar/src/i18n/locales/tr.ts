@@ -497,4 +497,6 @@ export const tr: Messages = {
   'event.settled.annex': "{a}, {b} ülkesini ilhak etti.",
   'event.settled.puppet': "{a}, {b} ülkesini kukla devlete dönüştürdü.",
   'event.settled.liberate': "{a}, {b} ülkesini tazminat karşılığı serbest bıraktı.",
+  'event.city': "{a}, {x} şehrini ele geçirdi!",
+  'warpanel.cities': "Alınan şehirler (%60 yeter)",
 };

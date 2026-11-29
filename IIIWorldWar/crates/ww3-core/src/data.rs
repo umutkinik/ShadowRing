@@ -137,6 +137,51 @@ pub struct GameData {
     pub military_allies: Vec<bool>,
     /// Yol bulma ızgarası (Faz 3). Yoksa askeri sistem devre dışıdır (yalnızca ekonomi).
     pub nav: Option<Arc<NavGrid>>,
+    /// Şehirler (zafer puanı, şehir savunması). `with_cities` ile yüklenir; yoksa boş.
+    pub cities: Vec<City>,
+    /// Hücre → `cities` indeksi
+    pub city_at: BTreeMap<u32, u32>,
+    /// Ülke başına toplam zafer puanı
+    pub country_vp: Vec<u32>,
+}
+
+/// Şehir: ele geçirilmesi teslimiyete götüren stratejik hedef.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct City {
+    pub name: String,
+    /// Asıl sahibi (ülke indeksi)
+    pub country: u16,
+    pub cell: u32,
+    pub lon: f32,
+    pub lat: f32,
+    pub pop: u32,
+    pub capital: bool,
+    /// Zafer puanı: başkent 5 · ≥ 5 Mn 3 · ≥ 1 Mn 2 · diğer 1
+    pub vp: u8,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CityInput {
+    name: String,
+    #[serde(default)]
+    iso3: String,
+    lon: f32,
+    lat: f32,
+    #[serde(default)]
+    pop: u32,
+    #[serde(default)]
+    capital: bool,
+    #[serde(default = "one")]
+    vp: u8,
+}
+
+fn one() -> u8 {
+    1
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CitiesFile {
+    cities: Vec<CityInput>,
 }
 
 /// `patch`'i `base` üzerine derinlemesine uygular.
@@ -244,7 +289,18 @@ impl GameData {
             }
         }
 
-        Ok(Self { meta, inputs, blocs, country_blocs, initial_relations, military_allies, nav: None })
+        Ok(Self {
+            meta,
+            inputs,
+            blocs,
+            country_blocs,
+            initial_relations,
+            military_allies,
+            nav: None,
+            cities: Vec::new(),
+            city_at: BTreeMap::new(),
+            country_vp: vec![0; n],
+        })
     }
 
     /// Yol bulma ızgarasını ekler (`NavGrid::build`). Askeri sistemi etkinleştirir.
@@ -252,6 +308,71 @@ impl GameData {
         assert_eq!(nav.country_cells.len(), self.meta.len(), "ızgara ülke sayısı uyuşmuyor");
         self.nav = Some(Arc::new(nav));
         self
+    }
+
+    /// Şehirleri yükler (`data/cities.json`). `with_nav`'dan SONRA çağrılmalıdır: her şehir ızgara
+    /// hücresine oturtulur, ülkesi hücrenin asıl sahibinden alınır ve başkent şehirleri ızgaradaki
+    /// başkent hücresini gerçek konumuna taşır.
+    pub fn with_cities(mut self, json: &str) -> Result<Self, DataError> {
+        let file: CitiesFile =
+            serde_json::from_str(json).map_err(|source| DataError::Json { file: "cities.json".into(), source })?;
+        let Some(nav) = self.nav.as_mut() else { return Ok(self) };
+        let mut cities: Vec<City> = Vec::new();
+        let mut city_at: BTreeMap<u32, u32> = BTreeMap::new();
+        let index: BTreeMap<&str, u16> = self.meta.iter().enumerate().map(|(i, m)| (m.iso3.as_str(), i as u16)).collect();
+        for c in file.cities {
+            let hint = index.get(c.iso3.as_str()).copied();
+            // Kıyı şehirleri su hücresine düşebilir: en yakın kara hücresi (tercihen kendi ülkesinin)
+            let at = nav.cell_at(c.lon, c.lat);
+            let cell = std::iter::once(at)
+                .chain(nav.neighbors8(at).map(|(x, _)| x))
+                .filter(|&x| nav.home[x as usize] != 0)
+                .min_by_key(|&x| (hint.is_some_and(|h| nav.home[x as usize] != h + 1), x != at, x));
+            let Some(cell) = cell else { continue };
+            let country = nav.home[cell as usize] - 1;
+            // Veri başka ülke diyorsa (sınır kasabası yanlış hücrede) atla
+            if hint.is_some_and(|h| h != country) {
+                continue;
+            }
+            let city = City {
+                name: c.name,
+                country,
+                cell,
+                lon: c.lon,
+                lat: c.lat,
+                pop: c.pop,
+                capital: c.capital,
+                vp: c.vp.clamp(1, 9),
+            };
+            match city_at.get(&cell) {
+                // Aynı hücrede iki şehir: daha değerlisi kalır
+                Some(&i) if cities[i as usize].vp >= city.vp => {}
+                Some(&i) => cities[i as usize] = city,
+                None => {
+                    city_at.insert(cell, cities.len() as u32);
+                    cities.push(city);
+                }
+            }
+        }
+        let mut vp = vec![0u32; self.meta.len()];
+        for c in &cities {
+            vp[c.country as usize] += c.vp as u32;
+        }
+        // Başkent hücresini gerçek başkent şehrine taşı (ızgara henüz paylaşılmadıysa)
+        if let Some(nav) = Arc::get_mut(nav) {
+            for c in cities.iter().filter(|c| c.capital) {
+                nav.capital[c.country as usize] = Some(c.cell);
+            }
+        }
+        self.cities = cities;
+        self.city_at = city_at;
+        self.country_vp = vp;
+        Ok(self)
+    }
+
+    /// Hücredeki şehir (varsa).
+    pub fn city(&self, cell: u32) -> Option<&City> {
+        self.city_at.get(&cell).map(|&i| &self.cities[i as usize])
     }
 
     pub fn len(&self) -> usize {

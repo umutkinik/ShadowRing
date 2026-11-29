@@ -40,6 +40,7 @@ impl WasmSim {
         id_width: u32,
         id_height: u32,
         terrain: &[u8],
+        cities_json: &str,
     ) -> Result<WasmSim, JsError> {
         let meta: Vec<CountryMeta> = serde_json::from_str(meta_json).map_err(js_err)?;
         if ids.len() != (id_width * id_height) as usize || terrain.len() != (NAV_W * NAV_H) as usize {
@@ -47,6 +48,7 @@ impl WasmSim {
         }
         let nav = NavGrid::build(ids, id_width, id_height, terrain, NAV_W, NAV_H, &meta);
         let data = GameData::build(meta, countries_json, blocs_json, &[]).map_err(js_err)?.with_nav(nav);
+        let data = if cities_json.is_empty() { data } else { data.with_cities(cities_json).map_err(js_err)? };
         Ok(Self { sim: Simulation::new_game(Arc::new(data)) })
     }
 

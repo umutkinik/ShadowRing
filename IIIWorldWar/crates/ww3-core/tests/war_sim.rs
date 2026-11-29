@@ -17,11 +17,12 @@ const GEOJSON: &[u8] = include_bytes!("../../../data/geo/countries_50m.geojson")
 const COUNTRIES: &str = include_str!("../../../data/countries.json");
 const BLOCS: &str = include_str!("../../../data/blocs.json");
 const TERRAIN: &[u8] = include_bytes!("../../../data/terrain.bin");
+const CITIES: &str = include_str!("../../../data/cities.json");
 
 fn data() -> Arc<GameData> {
     let map = WorldMap::from_geojson(GEOJSON, 4096, 2048).unwrap();
     let nav = NavGrid::build(&map.ids, map.width, map.height, TERRAIN, NAV_W, NAV_H, &map.countries);
-    Arc::new(GameData::build(map.countries, COUNTRIES, BLOCS, &[]).unwrap().with_nav(nav))
+    Arc::new(GameData::build(map.countries, COUNTRIES, BLOCS, &[]).unwrap().with_nav(nav).with_cities(CITIES).unwrap())
 }
 
 #[test]

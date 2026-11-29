@@ -8,6 +8,7 @@ import { createBackend, type SimBackend, type Speed } from './backend';
 import { decodeMessage, type GameEvent } from './frame';
 import { lonLatToCell, type SimCommand } from './types';
 import { audio } from '../audio/audio';
+import { cityName, cityNear } from './cities';
 import { steam } from '../ipc/steam';
 import { initMultiplayer, mp } from './multiplayer';
 import { useMp } from '../store/mpStore';
@@ -37,6 +38,10 @@ function describeEvent(e: GameEvent): string {
       return tr('event.capitulated', { a: name(e.country) });
     case 'capitalCaptured':
       return tr('event.capital', { a: name(e.by), b: name(e.country) });
+    case 'cityCaptured': {
+      const city = cityNear(e.city, countries[e.country]?.iso3);
+      return tr('event.city', { a: name(e.by), x: city ? cityName(city, lang) : name(e.country) });
+    }
     case 'peaceOffered':
       return tr('event.peaceOffered', { a: name(e.from), b: name(e.to) });
     case 'diploAccepted':
@@ -110,6 +115,8 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
             if ((e.type === 'objectiveCompleted' || e.type === 'victory') && e.country !== p) continue;
             if (e.type === 'peaceConference' && e.victor !== p) continue; // sonucu ayrıca duyurulur
+            // Şehir düşüşleri: yalnızca oyuncunun savaşlarında bildirilir
+            if (e.type === 'cityCaptured' && e.by !== p && e.country !== p && !s.playerWars.includes(e.country)) continue;
             if (e.type === 'victory') useSim.setState({ endScreen: 'victory' });
             if (e.type === 'capitulated' && e.country === p) useSim.setState({ endScreen: 'defeat' });
             // Dünya haberi paktlar: yalnızca oyuncuyu ilgilendirenler bildirilir
@@ -130,7 +137,8 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               e.type === 'diploRejected' ||
               e.type === 'warThreat' ||
               (e.type === 'capitulated' && e.country === p) ||
-              (e.type === 'capitalCaptured' && e.country === p);
+              (e.type === 'capitalCaptured' && e.country === p) ||
+              (e.type === 'cityCaptured' && e.country === p);
             audio.play(
               e.type === 'warDeclared'
                 ? 'war'

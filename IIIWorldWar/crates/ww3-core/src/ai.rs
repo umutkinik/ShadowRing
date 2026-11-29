@@ -153,6 +153,8 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
                         } else {
                             2.0
                         };
+                        // Şehirler öncelikli hedeftir (zafer puanı teslimiyeti getirir)
+                        let value = value + ctx.data.city(c).map_or(0.0, |city| city.vp as f32 * 2.0);
                         let adv = my / (enemy_power(c, me) + 5.0);
                         let crowd = *assigned.get(&c).unwrap_or(&0) as f32;
                         let score = value * adv.min(3.0) / (1.0 + 0.3 * d) / (1.0 + 0.8 * crowd);

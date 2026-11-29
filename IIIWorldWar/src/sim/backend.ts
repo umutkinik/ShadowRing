@@ -103,12 +103,13 @@ class WasmBackend implements SimBackend {
   }
 
   static async create(countries: CountryMeta[], raster: IdRaster): Promise<WasmBackend> {
-    const [mod, wasmUrl, countriesJson, blocsJson, terrain] = await Promise.all([
+    const [mod, wasmUrl, countriesJson, blocsJson, terrain, citiesJson] = await Promise.all([
       import('./wasm/ww3_wasm'),
       import('./wasm/ww3_wasm_bg.wasm?url').then((m) => m.default),
       import('../../data/countries.json?raw').then((m) => m.default),
       import('../../data/blocs.json?raw').then((m) => m.default),
       loadTerrain(),
+      import('../../data/cities.json?raw').then((m) => m.default),
     ]);
     await mod.default({ module_or_path: wasmUrl });
     const sim = new mod.WasmSim(
@@ -119,6 +120,7 @@ class WasmBackend implements SimBackend {
       raster.width,
       raster.height,
       terrain,
+      citiesJson,
     );
     return new WasmBackend(mod, sim);
   }

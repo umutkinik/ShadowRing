@@ -114,6 +114,7 @@ export type GameEvent =
   | { type: 'peaceRejected'; from: number; to: number }
   | { type: 'capitulated'; country: number }
   | { type: 'capitalCaptured'; by: number; country: number }
+  | { type: 'cityCaptured'; by: number; country: number; city: number }
   | { type: 'peaceOffered'; from: number; to: number }
   | { type: 'diploAccepted'; from: number; to: number; action: import('./types').DiploAction }
   | { type: 'diploRejected'; from: number; to: number; action: import('./types').DiploAction }

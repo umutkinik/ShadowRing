@@ -23,6 +23,7 @@ const GEOJSON: &[u8] = include_bytes!("../../../data/geo/countries_50m.geojson")
 const COUNTRIES: &str = include_str!("../../../data/countries.json");
 const BLOCS: &str = include_str!("../../../data/blocs.json");
 const TERRAIN: &[u8] = include_bytes!("../../../data/terrain.bin");
+const CITIES: &str = include_str!("../../../data/cities.json");
 
 #[derive(Default)]
 struct Seen {
@@ -72,7 +73,7 @@ fn wait(what: &str, mut ok: impl FnMut() -> bool) {
 fn two_players_authoritative_session() {
     let map = WorldMap::from_geojson(GEOJSON, 4096, 2048).unwrap();
     let nav = NavGrid::build(&map.ids, map.width, map.height, TERRAIN, NAV_W, NAV_H, &map.countries);
-    let data = Arc::new(GameData::build(map.countries, COUNTRIES, BLOCS, &[]).unwrap().with_nav(nav));
+    let data = Arc::new(GameData::build(map.countries, COUNTRIES, BLOCS, &[]).unwrap().with_nav(nav).with_cities(CITIES).unwrap());
     let hash = proto::data_hash(&data);
     let (tur, grc) = (data.index_of("TUR").unwrap() as u16, data.index_of("GRC").unwrap() as u16);
 

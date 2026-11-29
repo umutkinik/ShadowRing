@@ -34,9 +34,13 @@ fn load(dir: &PathBuf) -> Result<GameData, String> {
     let text = |rel: &str| String::from_utf8(read(rel)?).map_err(|e| format!("{rel}: {e}"));
     let map = WorldMap::from_geojson(&read("geo/countries_50m.geojson")?, 4096, 2048).map_err(|e| e.to_string())?;
     let nav = NavGrid::build(&map.ids, map.width, map.height, &read("terrain.bin")?, NAV_W, NAV_H, &map.countries);
-    Ok(GameData::build(map.countries, &text("countries.json")?, &text("blocs.json")?, &[])
+    let data = GameData::build(map.countries, &text("countries.json")?, &text("blocs.json")?, &[])
         .map_err(|e| e.to_string())?
-        .with_nav(nav))
+        .with_nav(nav);
+    match text("cities.json") {
+        Ok(json) => data.with_cities(&json).map_err(|e| e.to_string()),
+        Err(_) => Ok(data),
+    }
 }
 
 fn run() -> Result<(), String> {

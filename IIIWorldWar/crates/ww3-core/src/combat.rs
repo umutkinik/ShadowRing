@@ -249,6 +249,7 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             .sum::<f32>()
             * nav.terrain_at(target).defense()
             * if nav.has_river(target) { crate::nav::RIVER_DEFENSE } else { 1.0 }
+            * if ctx.data.city_at.contains_key(&target) { 1.2 } else { 1.0 } // şehir savunması
             * capital_bonus
             + air(d_owner);
         let r = atk / (atk + def).max(1e-3);

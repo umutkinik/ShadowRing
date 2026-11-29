@@ -392,6 +392,12 @@ impl Simulation {
                 && self.state.controller[cell as usize] == by + 1
             {
                 self.events.push(GameEvent::CapitalCaptured { by, country: home - 1 });
+            } else if let Some(&ci) = data.city_at.get(&cell) {
+                let city = &data.cities[ci as usize];
+                if city.vp >= 2 && !city.capital && self.state.controller[cell as usize] == by + 1 && city.country != by {
+                    let _ = ci;
+                    self.events.push(GameEvent::CityCaptured { by, country: city.country, city: cell });
+                }
             }
         }
         combat::combat(&mut self.state, &ctx);
@@ -447,7 +453,7 @@ impl Simulation {
         self.finish_training();
         self.ai_mobilize();
         let wars_before = self.state.wars.len();
-        war::check_capitulation(&mut self.state, nav, &mut self.events);
+        war::check_capitulation(&mut self.state, &data, nav, &mut self.events);
         crate::peace::daily(&mut self.state, &data, nav, &humans, &mut self.events);
         let changed = ai::daily_decisions(&mut self.state, &ctx, &humans, &mut self.events);
         if changed || wars_before != self.state.wars.len() {

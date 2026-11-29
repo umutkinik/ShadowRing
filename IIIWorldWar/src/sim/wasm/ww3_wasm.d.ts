@@ -28,7 +28,7 @@ export class WasmSim {
    * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
    * `ids`: ülke ID raster'ı (tarayıcıda zaten çözülmüş olan), `terrain`: data/terrain.bin.
    */
-  constructor(meta_json: string, countries_json: string, blocs_json: string, ids: Uint16Array, id_width: number, id_height: number, terrain: Uint8Array);
+  constructor(meta_json: string, countries_json: string, blocs_json: string, ids: Uint16Array, id_width: number, id_height: number, terrain: Uint8Array, cities_json: string);
   load(bytes: Uint8Array): void;
   save(name: string, now_ms: number): Uint8Array;
   tick(): number;
@@ -82,7 +82,7 @@ export interface InitOutput {
   readonly wasmsim_layers: (a: number, b: number) => void;
   readonly wasmsim_layersKey: (a: number) => number;
   readonly wasmsim_load: (a: number, b: number, c: number, d: number) => void;
-  readonly wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+  readonly wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
   readonly wasmsim_newGame: (a: number) => void;
   readonly wasmsim_objectives: (a: number, b: number, c: number) => void;
   readonly wasmsim_relations: (a: number, b: number, c: number) => void;

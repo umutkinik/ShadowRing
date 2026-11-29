@@ -189,6 +189,8 @@ export interface WarFront {
   enemyCasualties: number;
   enemyUnits: number;
   enemyCapitulated: boolean;
+  citiesHeld: number;
+  citiesTotal: number;
 }
 
 /** Yol bulma ızgarası (Rust nav::NAV_W/NAV_H) */

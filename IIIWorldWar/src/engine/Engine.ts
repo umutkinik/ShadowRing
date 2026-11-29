@@ -12,7 +12,7 @@ import type { CountryMeta, GameSettings, IdRaster } from '../ipc/types';
 import { useGame } from '../store/gameStore';
 import { field, useSim } from '../store/simStore';
 import { F } from '../sim/frame';
-import { buildPalette, economyColor, relationColor } from './palette';
+import { buildPalette, cssColor, economyColor, politicalColor, relationColor } from './palette';
 import { normalizeLanguage } from '../i18n';
 import type { HeightField } from './assets';
 import { worldToLonLat } from './geo';
@@ -136,6 +136,13 @@ export class Engine {
     this.boxEl.className = 'pointer-events-none absolute hidden border border-brass-300 bg-brass-300/10';
     canvas.parentElement?.appendChild(this.boxEl);
     this.labels = new LabelLayer(labelCanvas, assets.countries, (x, z) => this.map.heightAt(x, z));
+    // Şehir işareti: hücreyi kontrol eden ülkenin siyasi rengi (işgal / ilhak hemen görünür)
+    const byIso = new Map(assets.countries.map((c) => [c.iso3, c]));
+    this.labels.cityColor = (city) => {
+      const occ = useSim.getState().layers?.controller[city.cell] ?? 0;
+      const owner = occ ? assets.countries[(occ & 0x7fff) - 1] : byIso.get(city.iso3);
+      return owner ? cssColor(politicalColor(owner)) : '#d8d2c0';
+    };
 
     this.applySettings(settings);
     this.bindInput();
@@ -232,6 +239,7 @@ export class Engine {
         }
         if (st.layers !== prev.layers && st.layers) {
           this.map.setOccupation(st.layers.controller);
+          this.labelsDirty = true; // şehir işaretlerinin rengi (kontrol) değişmiş olabilir
           this.map.setSupply(st.layers.supply);
           this.territoryVis = null;
           this.fogDirty = true;
@@ -572,6 +580,7 @@ export class Engine {
     this.composer.render(dt);
 
     if (this.cam.moved || this.labelsDirty) {
+      this.labels.distance = this.cam.distance;
       this.labels.draw(this.cam.camera, useGame.getState().selectedId);
       this.labelsDirty = false;
     }

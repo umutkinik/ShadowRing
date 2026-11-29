@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import type { CountryMeta } from '../ipc/types';
+import { CITIES, cityName, type City } from '../sim/cities';
 import { countryName, languageInfo, type Language } from '../i18n';
 
 const LABEL_FONT_STACK =
@@ -27,6 +28,9 @@ export class LabelLayer {
   enabled = true;
   /** Etiketi gizlenen ülke ID'leri (ilhak edilenler) */
   hidden = new Set<number>();
+  /** Kamera uzaklığı (şehir ayrıntı düzeyi) ve şehir işareti rengi (kontrol eden ülke) */
+  distance = 100;
+  cityColor: (c: City) => string = () => '#d8d2c0';
   /** Oyuncunun metin boyutu ayarı */
   textScale = 1;
 
@@ -111,5 +115,44 @@ export class LabelLayer {
       ctx.strokeText(text, p.x, p.y);
       ctx.fillText(text, p.x, p.y);
     }
+    this.drawCities(cam, w, h);
+  }
+
+  /** Şehirler: kontrol eden ülkenin renginde işaret (başkent: kare) + ad. Uzaklaştıkça yalnızca büyükler. */
+  private drawCities(cam: THREE.Camera, w: number, h: number) {
+    const d = this.distance;
+    const minVp = d < 42 ? 1 : d < 75 ? 2 : d < 115 ? 3 : d < 150 ? 5 : 99;
+    if (minVp > 9) return;
+    const { ctx } = this;
+    const size = Math.max(10, Math.min(14, 520 / d)) * Math.min(this.textScale, 1.3);
+    ctx.font = `600 ${size.toFixed(1)}px ${LABEL_FONT_STACK}`;
+    ctx.textAlign = 'left';
+    ctx.letterSpacing = '0px';
+    ctx.direction = 'ltr';
+    for (const c of CITIES) {
+      if (c.vp < minVp) continue;
+      const p = this.project(cam, c.lon, c.lat, this.v, w, h);
+      if (p.z > 1 || p.x < -40 || p.x > w + 40 || p.y < 60 || p.y > h + 20) continue;
+      const r = c.capital ? 4.5 : 2.5 + c.vp * 0.6;
+      ctx.fillStyle = this.cityColor(c);
+      ctx.strokeStyle = 'rgba(8,10,12,0.95)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (c.capital) ctx.rect(p.x - r, p.y - r, r * 2, r * 2);
+      else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (c.capital) {
+        ctx.fillStyle = 'rgba(8,10,12,0.95)';
+        ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      }
+      const name = cityName(c, this.lang);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(6,10,12,0.8)';
+      ctx.fillStyle = c.capital ? 'rgba(255,236,190,0.95)' : 'rgba(226,222,208,0.9)';
+      ctx.strokeText(name, p.x + r + 4, p.y + 1);
+      ctx.fillText(name, p.x + r + 4, p.y + 1);
+    }
+    ctx.textAlign = 'center';
   }
 }

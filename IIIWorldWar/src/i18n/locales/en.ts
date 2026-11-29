@@ -498,5 +498,7 @@ export const en = {
   'event.settled.annex': "{a} annexed {b}.",
   'event.settled.puppet': "{a} turned {b} into a puppet state.",
   'event.settled.liberate': "{a} released {b} in exchange for reparations.",
+  'event.city': "{a} captured {x}!",
+  'warpanel.cities': "Cities taken (60% wins)",
 } as const;
 

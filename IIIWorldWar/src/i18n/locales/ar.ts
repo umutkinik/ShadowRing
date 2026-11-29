@@ -498,4 +498,6 @@ export const ar: Messages = {
   'event.settled.annex': "{a} ضمّت {b}.",
   'event.settled.puppet': "{a} حوّلت {b} إلى دولة تابعة.",
   'event.settled.liberate': "{a} أفرجت عن {b} مقابل تعويضات.",
+  'event.city': "{a} استولت على {x}!",
+  'warpanel.cities': "المدن المحتلة (60% تكفي)",
 };

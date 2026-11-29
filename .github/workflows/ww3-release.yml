@@ -84,7 +84,7 @@ jobs:
           mkdir -p dist-server/data/geo
           cp target/release/ww3-server* dist-server/ 2>/dev/null || true
           rm -f dist-server/*.d dist-server/*.pdb
-          cp data/countries.json data/blocs.json data/terrain.bin dist-server/data/
+          cp data/countries.json data/blocs.json data/terrain.bin data/cities.json dist-server/data/
           cp data/geo/countries_50m.geojson dist-server/data/geo/
       - uses: actions/upload-artifact@v4
         with:

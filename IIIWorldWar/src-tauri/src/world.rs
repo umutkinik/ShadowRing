@@ -98,6 +98,14 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
     let terrain = std::fs::read(&terrain_path).map_err(|e| format!("{}: {e}", terrain_path.display()))?;
     let nav = NavGrid::build(&map.ids, map.width, map.height, &terrain, NAV_W, NAV_H, &map.countries);
     let data = data.with_nav(nav);
+    // Şehirler isteğe bağlıdır (eski veri klasörleriyle de açılsın)
+    let data = match read_text(app, "data/cities.json") {
+        Ok(json) => data.with_cities(&json).map_err(|e| e.to_string())?,
+        Err(e) => {
+            log::warn!("şehir verisi yok: {e}");
+            data
+        }
+    };
     log::info!("oyun verisi: {} ülke, {} blok, {} mod, {}x{} ızgara", data.len(), data.blocs.len(), mods.len(), NAV_W, NAV_H);
     Ok(LoadedWorld { map, raster, data: Arc::new(data), mods })
 }

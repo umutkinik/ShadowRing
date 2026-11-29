@@ -497,4 +497,6 @@ export const ru: Messages = {
   'event.settled.annex': "{a} аннексировала {b}.",
   'event.settled.puppet': "{a} превратила {b} в марионеточное государство.",
   'event.settled.liberate': "{a} освободила {b} в обмен на репарации.",
+  'event.city': "{a} захватила {x}!",
+  'warpanel.cities': "Взято городов (60% — победа)",
 };

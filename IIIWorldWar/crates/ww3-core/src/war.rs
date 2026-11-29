@@ -33,6 +33,8 @@ pub enum GameEvent {
     Capitulated { country: u16 },
     /// `by`, `country`'nin başkentini ele geçirdi.
     CapitalCaptured { by: u16, country: u16 },
+    /// Büyük bir şehir (zafer puanı ≥ 2) el değiştirdi. `city`: şehrin ızgara hücresi.
+    CityCaptured { by: u16, country: u16, city: u32 },
 }
 
 /// Bir savaşın oyuncu açısından özeti (savaş paneli için).
@@ -47,6 +49,9 @@ pub struct WarFront {
     pub enemy_casualties: f64,
     pub enemy_units: u32,
     pub enemy_capitulated: bool,
+    /// Düşmanın şehir zafer puanı: elimizdeki / toplam
+    pub cities_held: u32,
+    pub cities_total: u32,
 }
 
 /// `player`'ın savaşta olduğu her ülke için cephe özeti.
@@ -76,6 +81,13 @@ pub fn war_summary(st: &GameState, data: &GameData, nav: &NavGrid, at_war: &[boo
                 enemy_casualties: st.countries[e as usize].casualties,
                 enemy_units: st.units.iter().filter(|u| u.owner == e).count() as u32,
                 enemy_capitulated: st.countries[e as usize].capitulated,
+                cities_held: data
+                    .cities
+                    .iter()
+                    .filter(|c| c.country == e && st.controller[c.cell as usize] != e + 1)
+                    .map(|c| c.vp as u32)
+                    .sum(),
+                cities_total: data.country_vp[e as usize],
             }
         })
         .collect()
@@ -199,12 +211,18 @@ pub fn restore_control(st: &mut GameState, nav: Option<&NavGrid>) {
 }
 
 /// Toprağının ≥ %75'i işgal altındaki ülke teslim olur: savaşlardan çekilir, birlikleri dağılır.
-pub fn check_capitulation(st: &mut GameState, nav: &NavGrid, events: &mut Vec<GameEvent>) {
+pub fn check_capitulation(st: &mut GameState, data: &GameData, nav: &NavGrid, events: &mut Vec<GameEvent>) {
     let n = st.countries.len();
     let mut occupied = vec![0u32; n];
     for (c, &home) in nav.home.iter().enumerate() {
         if home > 0 && st.controller[c] != home {
             occupied[home as usize - 1] += 1;
+        }
+    }
+    let mut lost_vp = vec![0u32; n];
+    for c in &data.cities {
+        if st.controller[c.cell as usize] != c.country + 1 {
+            lost_vp[c.country as usize] += c.vp as u32;
         }
     }
     #[allow(clippy::needless_range_loop)] // aynı indeksle birden çok dizi
@@ -214,7 +232,10 @@ pub fn check_capitulation(st: &mut GameState, nav: &NavGrid, events: &mut Vec<Ga
         if c.capitulated || total < 4 || !st.wars.iter().any(|w| w.involves(i as u16)) {
             continue;
         }
-        if occupied[i] * 4 >= total * 3 {
+        // Teslimiyet: toprağın %75'i YA DA şehir zafer puanının %60'ı (ve toprağın en az %20'si) düşünce.
+        let vp_total = data.country_vp.get(i).copied().unwrap_or(0);
+        let cities_fallen = vp_total > 0 && lost_vp[i] * 5 >= vp_total * 3 && occupied[i] * 5 >= total;
+        if occupied[i] * 4 >= total * 3 || cities_fallen {
             st.countries[i].capitulated = true;
             let me = i as u16;
             st.units.retain(|u| u.owner != me);
