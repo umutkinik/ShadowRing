@@ -24,6 +24,7 @@ export type SimCommand =
   | { type: 'setAirMission'; country: number; army: number; mission: AirMission }
   | { type: 'setMobilization'; country: number; level: Mobilization }
   | { type: 'setProductionFocus'; country: number; focus: ProductionFocus }
+  | { type: 'startResearch'; country: number; branch: number }
   | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind }
   | { type: 'nuclearStrike'; country: number; cell: number };
 
@@ -53,6 +54,15 @@ export interface ConferenceView {
 
 export type Stance = 'manual' | 'attack' | 'defend';
 export type AirMission = 'support' | 'superiority' | 'strategic';
+export interface ResearchView {
+  /** kara, hava, deniz, sanayi, füze savunması (0–4) */
+  levels: number[];
+  days: number[];
+  /** [dal, ilerleme 0..1, kalan gün] */
+  current: [number, number, number] | null;
+  speed: number;
+}
+
 export type Mobilization = 'peace' | 'partial' | 'total';
 export type ProductionFocus = 'balanced' | 'land' | 'air' | 'naval' | 'strategic';
 
@@ -202,6 +212,7 @@ export interface CountryDetail {
   armies: { owner: number; id: number; stance: Stance; mission: AirMission }[];
   blockade: number;
   inTransit: number;
+  research: ResearchView;
   mobilization: Mobilization;
   focus: ProductionFocus;
   /** Aylık: tank, zırhlı araç, topçu, uçak, SİHA, gemi, füze */

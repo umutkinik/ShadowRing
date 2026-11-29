@@ -31,6 +31,7 @@ pub mod nav;
 pub mod nuclear;
 pub mod objectives;
 pub mod peace;
+pub mod research;
 pub mod save;
 pub mod sim;
 pub mod snapshot;

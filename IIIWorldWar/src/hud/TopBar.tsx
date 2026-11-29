@@ -8,6 +8,7 @@ import { Flag, Icon } from './Icon';
 import type { GameIconName } from './gameIcons';
 import { WarBadge } from './MilitaryHud';
 import type { MessageKey } from '../i18n';
+import { ResearchButton } from './Research';
 import { SpeedControls } from './SimControls';
 
 function CountrySearch() {
@@ -242,6 +243,7 @@ export function TopBar() {
         </span>
       )}
       {phase !== 'menu' && <TensionGauge />}
+      <ResearchButton />
       <NukeButton />
       <WarBadge enemies={playerWars} />
       <CountrySearch />

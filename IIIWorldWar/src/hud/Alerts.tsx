@@ -101,6 +101,9 @@ export function Alerts() {
   if (detail.training.length === 0 && detail.unitCards.some((c) => c.affordable)) {
     alerts.push({ id: 'train', icon: 'visored-helm', tone: 'info', text: t('alert.noTraining'), act: () => open('military') });
   }
+  if (!detail.research.current && detail.research.levels.some((l) => l < 4)) {
+    alerts.push({ id: 'research', icon: 'atom', tone: 'info', text: t('alert.noResearch'), act: () => useSim.setState({ researchOpen: true }) });
+  }
   if (detail.construction.length === 0) {
     alerts.push({ id: 'build', icon: 'factory', tone: 'info', text: t('alert.noConstruction'), act: () => open('economy') });
   }

@@ -14,6 +14,7 @@ import { ArmyBar } from './hud/Armies';
 import { EndScreen } from './hud/Objectives';
 import { PeaceConference } from './hud/Peace';
 import { BlastFlash, NuclearUi } from './hud/Nuclear';
+import { ResearchPanel } from './hud/Research';
 import { MultiplayerDialog } from './hud/Multiplayer';
 import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
@@ -75,6 +76,7 @@ function useHotkeys() {
         if (g.settingsOpen) g.setSettingsOpen(false);
         else if (useMp.getState().dialogOpen) useMp.setState({ dialogOpen: false });
         else if (s.saveDialog) useSim.setState({ saveDialog: null });
+        else if (s.researchOpen) useSim.setState({ researchOpen: false });
         else if (s.nukeTargeting || s.nukeTarget) useSim.setState({ nukeTargeting: false, nukeTarget: null });
         else if (s.confirmWar !== null) useSim.setState({ confirmWar: null });
         else if (s.selectedUnits.length) useSim.setState({ selectedUnits: [] });
@@ -186,6 +188,7 @@ export default function App() {
           <Alerts />
           <ConfirmWar />
           <MultiplayerDialog />
+          <ResearchPanel />
           <NuclearUi />
           <BlastFlash />
           <PeaceConference />

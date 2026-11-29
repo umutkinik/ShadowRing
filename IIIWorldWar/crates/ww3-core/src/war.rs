@@ -26,6 +26,7 @@ pub enum GameEvent {
     PeaceConference { loser: u16, victor: u16 },
     /// Gerilim düzeyi yükseldi (1 gergin · 2 kriz · 3 dünya savaşı)
     TensionLevel { level: u8 },
+    ResearchDone { country: u16, branch: u8, level: u8 },
     AirRaid { by: u16, target: u16, cell: u32, factories: f32 },
     Blockade { country: u16, share: f32 },
     /// Çıkarma başladı (deniz nakli)

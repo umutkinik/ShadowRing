@@ -175,6 +175,10 @@ pub struct CountryState {
     /// Savaş ekonomisi: seferberlik düzeyi ve üretim önceliği
     pub mobilization: Mobilization,
     pub focus: ProductionFocus,
+    /// Teknoloji seviyeleri (0–4): kara, hava, deniz, sanayi, füze savunması
+    pub tech: [u8; 5],
+    /// Süren araştırma: (dal, geçen gün)
+    pub research: Option<(u8, f32)>,
 }
 
 /// Seferberlik düzeyi: askeri üretimi ve insan gücünü artırır, ekonomiye ve istikrara mal olur.

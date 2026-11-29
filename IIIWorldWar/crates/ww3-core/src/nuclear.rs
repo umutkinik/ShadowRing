@@ -44,7 +44,7 @@ pub fn armed(st: &GameState, c: u16) -> bool {
 /// Hedef ülkenin önleme olasılığı (0..0,6).
 pub fn intercept_chance(st: &GameState, target: u16, hypersonic: bool) -> f32 {
     let ad = st.countries[target as usize].equipment.air_defense as f32;
-    let base = (ad / (ad + 400.0)).min(0.6);
+    let base = ((ad / (ad + 400.0)).min(0.6) + crate::research::intercept_bonus(&st.countries[target as usize])).min(0.85);
     if hypersonic { base * 0.5 } else { base }
 }
 

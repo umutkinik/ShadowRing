@@ -304,10 +304,13 @@ fn air_missions_blockade_and_landing() {
         sim.step();
         events.extend(sim.take_events());
     }
-    // Kıbrıs küçük: çıkarma sürerken teslim olmuş olabilir; birlik yine de karaya çıkmış olmalı
-    let landed = sim.state.units.iter().find(|u| u.id == land.id).expect("birlik karaya çıkmalı");
-    assert_eq!(nav.home[landed.cell as usize], cyp + 1, "Kıbrıs'a çıkmalı");
-    assert!(events.iter().any(|e| matches!(e, GameEvent::Landing { country, .. } if *country == tur)));
+    // Birlik karaya çıkmış olmalı (sonraki muharebede yok olmuş olabilir; olaya bakılır)
+    let landed_at = events.iter().find_map(|e| match e {
+        GameEvent::Landing { country, cell } if *country == tur => Some(*cell),
+        _ => None,
+    });
+    let cell = landed_at.expect("çıkarma olayı bekleniyordu");
+    assert_eq!(nav.home[cell as usize], cyp + 1, "Kıbrıs'a çıkmalı");
     assert!(sim.state.transits.is_empty());
 
     // Bombardıman birkaç gün içinde iz bırakır

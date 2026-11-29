@@ -49,6 +49,7 @@ export interface SimState {
   nukeTargeting: boolean;
   nukeTarget: { cell: number; lon: number; lat: number } | null;
   blast: { cell: number; nonce: number } | null;
+  researchOpen: boolean;
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -83,6 +84,7 @@ export const useSim = create<SimState>()((set) => ({
   nukeTargeting: false,
   nukeTarget: null,
   blast: null,
+  researchOpen: false,
 
   applyFrame: (f) =>
     set(() => ({

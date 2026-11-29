@@ -106,7 +106,7 @@ pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool],
                     .map(|(_, c)| (c.country, c.cell));
                 let Some((victim, city_cell)) = target else { continue };
                 let ad = st.countries[victim as usize].equipment.air_defense as f32;
-                let adf = (ad / (ad + 600.0)).min(0.6);
+                let adf = ((ad / (ad + 600.0)).min(0.6) + crate::research::intercept_bonus(&st.countries[victim as usize])).min(0.85);
                 let interceptors = st
                     .units
                     .iter()

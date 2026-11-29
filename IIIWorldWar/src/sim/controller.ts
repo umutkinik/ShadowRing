@@ -18,6 +18,8 @@ const t = () => translator(normalizeLanguage(useGame.getState().settings.interfa
 
 let backend: SimBackend | null = null;
 
+export const TECH_BRANCHES = ['land', 'air', 'naval', 'industry', 'defense'] as const;
+
 function describeEvent(e: GameEvent): string {
   const tr = t();
   const countries = useGame.getState().countries;
@@ -81,6 +83,8 @@ function describeEvent(e: GameEvent): string {
       return tr('event.landingFailed');
     case 'orderFailed':
       return tr(`order.fail.${e.reason}` as MessageKey);
+    case 'researchDone':
+      return tr('event.research', { x: tr(`tech.${TECH_BRANCHES[e.branch] ?? 'land'}` as MessageKey), n: e.level });
     case 'tensionLevel':
       return tr(`tension.reached.${Math.min(3, Math.max(1, e.level))}` as MessageKey);
     case 'sanctionImposed':
@@ -146,6 +150,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               if (!e.intercepted) useSim.setState({ blast: { cell: e.cell, nonce: performance.now() } });
               audio.play(e.intercepted ? 'alert' : 'nuke');
             }
+            if (e.type === 'researchDone' && e.country !== p) continue;
             // Hava / deniz harekâtı: yalnızca oyuncuyu ilgilendirenler
             if (e.type === 'airRaid' && e.by !== p && e.target !== p) continue;
             if (e.type === 'blockade' && e.country !== p && !s.playerWars.includes(e.country)) continue;
@@ -205,7 +210,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
                     ? 'accept'
                     : e.type === 'diploRejected' || e.type === 'peaceRejected'
                       ? 'reject'
-                      : e.type === 'unitTrained'
+                      : e.type === 'unitTrained' || e.type === 'researchDone'
                         ? 'trained'
                         : 'alert',
             );

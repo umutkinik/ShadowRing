@@ -164,6 +164,11 @@ pub fn movement(st: &mut GameState, ctx: &Ctx, captured: &mut Vec<(u32, u16)>) {
     }
 }
 
+/// Sahibinin teknoloji seviyesinden gelen güç çarpanı.
+fn tech(st: &GameState, u: &Unit) -> f32 {
+    crate::research::unit_mult(&st.countries[u.owner as usize], u.kind)
+}
+
 fn power_vs(u: &Unit, enemy_hardness: f32) -> f32 {
     let s = u.stats();
     let base = s.soft_attack * (1.0 - enemy_hardness) + s.hard_attack * enemy_hardness;
@@ -244,17 +249,17 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
                         })
                 })
                 // Muharebenin dibindeyse tam, uzaktan destekte azalan etki
-                .map(|u| power_vs(u, 0.3) * if nav.distance(u.cell, target) <= 1.5 { 0.5 } else { 0.3 })
+                .map(|u| power_vs(u, 0.3) * tech(st, u) * if nav.distance(u.cell, target) <= 1.5 { 0.5 } else { 0.3 })
                 .sum()
         };
         let a_owner = st.units[attackers[0]].owner;
         let d_owner = st.units[defenders[0]].owner;
-        let atk: f32 = attackers.iter().map(|&i| power_vs(&st.units[i], hd)).sum::<f32>() + air(a_owner);
+        let atk: f32 = attackers.iter().map(|&i| power_vs(&st.units[i], hd) * tech(st, &st.units[i])).sum::<f32>() + air(a_owner);
         let capital_bonus = if nav.capital[d_owner as usize] == Some(target) { 1.4 } else { 1.0 };
         // Yerinde tutunan savunan "hazırlıklı savunma" bonusu alır (siper / tahkimat).
         let def: f32 = defenders
             .iter()
-            .map(|&i| defense_of(&st.units[i], ha) * if st.units[i].path.is_empty() { 1.5 } else { 1.0 })
+            .map(|&i| defense_of(&st.units[i], ha) * tech(st, &st.units[i]) * if st.units[i].path.is_empty() { 1.5 } else { 1.0 })
             .sum::<f32>()
             * nav.terrain_at(target).defense()
             * if nav.has_river(target) { crate::nav::RIVER_DEFENSE } else { 1.0 }
@@ -329,7 +334,7 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
         if targets.is_empty() {
             continue;
         }
-        let p = power_vs(&st.units[i], avg_hardness(&st.units, &targets));
+        let p = power_vs(&st.units[i], avg_hardness(&st.units, &targets)) * tech(st, &st.units[i]);
         let share = (p / 30.0) / targets.len() as f32;
         let mut ad = 0.0f32;
         for &j in &targets {
@@ -359,8 +364,8 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             }
             continue;
         }
-        let my = power_vs(&st.units[i], 1.0);
-        let their: f32 = enemies.iter().map(|&j| power_vs(&st.units[j], 1.0)).sum();
+        let my = power_vs(&st.units[i], 1.0) * tech(st, &st.units[i]);
+        let their: f32 = enemies.iter().map(|&j| power_vs(&st.units[j], 1.0) * tech(st, &st.units[j])).sum();
         let r = their / (my + their).max(1e-3);
         hurt(st, i, 0.06 * r, 0.006 * r);
         if st.units[i].org <= ORG_BREAK {

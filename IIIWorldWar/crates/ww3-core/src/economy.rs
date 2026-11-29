@@ -86,6 +86,7 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
 
     let mil_spend_bn = gdp * military_budget / 1e9;
     let equipment = derive_equipment(&input.military, mil_spend_bn, personnel / 1000.0, meta.coastal);
+    let nuclear = equipment.nuclear_warheads > 0.0;
     let cyber = input.military.cyber.unwrap_or(((gdp / population) / 2000.0 + mil_spend_bn).clamp(3.0, 60.0));
     let civ_factories = if gdp > 1e9 { (gdp * industry / 1e9 / 20.0).round().max(1.0) } else { 0.0 };
     let mil_factories = (mil_spend_bn * 0.25).round();
@@ -134,6 +135,16 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
         casualties: 0.0,
         mobilization: Mobilization::default(),
         focus: ProductionFocus::default(),
+        // Başlangıç teknolojisi: kişi başı gelire göre 0–2; nükleer güçlerde füze savunması +1
+        tech: {
+            let base = ((gdp / population.max(1.0)) / 20_000.0).floor().clamp(0.0, 2.0) as u8;
+            let mut t = [base; 5];
+            if nuclear {
+                t[crate::research::DEFENSE] += 1;
+            }
+            t
+        },
+        research: None,
     }
 }
 
@@ -194,7 +205,7 @@ pub fn military_output(c: &CountryState) -> Equipment {
         c.military_budget * 50.0
     };
     let factories = c.mil_factories + c.civ_factories * c.mobilization.civ_conversion();
-    let pts = factories * MIL_POINTS_PER_FACTORY * budget_ratio * c.mobilization.output();
+    let pts = factories * MIL_POINTS_PER_FACTORY * budget_ratio * c.mobilization.output() * crate::research::output_mult(c);
     if pts <= 0.0 {
         return out;
     }
@@ -367,6 +378,7 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
     c.growth = c.base.growth - ((c.inflation - 0.06).max(0.0) * 0.08).min(0.04) - (0.6 - c.stability).max(0.0) * 0.05
         - c.war_weariness * 0.05
         - c.mobilization.growth_cost()
+        + crate::research::growth_bonus(c)
         - (c.tax_rate - c.base.tax_rate) * 0.3
         + factory_bonus;
     c.gdp *= 1.0 + c.growth / DAYS;
