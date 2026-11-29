@@ -473,5 +473,15 @@ export const en = {
   'end.defeatBody': "{a} has capitulated. Its armies are disbanded and its land is occupied.",
   'end.continue': "Keep playing",
   'end.observe': "Watch the world",
+  'terrain.plain': "Plains",
+  'terrain.hills': "Hills",
+  'terrain.mountain': "Mountains",
+  'terrain.highMountain': "High mountains",
+  'terrain.arctic': "Arctic",
+  'terrain.forest': "Forest",
+  'terrain.water': "Water",
+  'terrain.river': "River",
+  'terrain.defense': "Defence",
+  'terrain.speed': "Speed",
 } as const;
 

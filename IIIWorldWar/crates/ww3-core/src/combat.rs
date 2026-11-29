@@ -114,6 +114,9 @@ pub fn movement(st: &mut GameState, ctx: &Ctx, captured: &mut Vec<(u32, u16)>) {
         let mut speed = s.speed_km_day / 24.0 / CELL_KM;
         if domain == Domain::Land {
             speed /= nav.terrain_at(next).move_cost();
+            if nav.has_river(next) {
+                speed /= crate::nav::RIVER_MOVE_COST; // nehir geçişi
+            }
             if !ctx.is_friendly_ctrl(st, owner, next) {
                 speed *= 0.4; // çatışmalı ilerleme: mayın, direniş, köprü yıkımı
             }
@@ -245,6 +248,7 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             .map(|&i| defense_of(&st.units[i], ha) * if st.units[i].path.is_empty() { 1.5 } else { 1.0 })
             .sum::<f32>()
             * nav.terrain_at(target).defense()
+            * if nav.has_river(target) { crate::nav::RIVER_DEFENSE } else { 1.0 }
             * capital_bonus
             + air(d_owner);
         let r = atk / (atk + def).max(1e-3);

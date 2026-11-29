@@ -28,16 +28,25 @@ pub enum Terrain {
     Mountain = 3,
     HighMountain = 4,
     Arctic = 5,
+    /// Ormanlık düzlük / tepelik (arazi örtüsü verisinden)
+    Forest = 6,
 }
+
+/// `terrain.bin` baytının 7. biti: hücreden büyük bir nehir geçer.
+pub const RIVER_BIT: u8 = 0x80;
+/// Nehir hattındaki savunana çarpan / nehre giren birliğe yavaşlama.
+pub const RIVER_DEFENSE: f32 = 1.25;
+pub const RIVER_MOVE_COST: f32 = 1.3;
 
 impl Terrain {
     pub fn from_u8(v: u8) -> Self {
-        match v {
+        match v & 0x0f {
             1 => Terrain::Plain,
             2 => Terrain::Hills,
             3 => Terrain::Mountain,
             4 => Terrain::HighMountain,
             5 => Terrain::Arctic,
+            6 => Terrain::Forest,
             _ => Terrain::Water,
         }
     }
@@ -50,6 +59,7 @@ impl Terrain {
             Terrain::Mountain => 2.5,
             Terrain::HighMountain => 4.0,
             Terrain::Arctic => 2.5,
+            Terrain::Forest => 1.6,
         }
     }
     /// Savunan için savunma çarpanı.
@@ -61,6 +71,7 @@ impl Terrain {
             Terrain::Mountain => 1.6,
             Terrain::HighMountain => 1.8,
             Terrain::Arctic => 1.3,
+            Terrain::Forest => 1.3,
         }
     }
 }
@@ -128,7 +139,7 @@ impl NavGrid {
         let terrain: Vec<u8> = home
             .iter()
             .zip(terrain)
-            .map(|(&o, &t)| if o == 0 { 0 } else { t.max(1) })
+            .map(|(&o, &t)| if o == 0 { 0 } else { (t & 0x0f).max(1) | (t & RIVER_BIT) })
             .collect();
 
         let nc = meta.len();
@@ -186,6 +197,11 @@ impl NavGrid {
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    #[inline]
+    pub fn has_river(&self, c: u32) -> bool {
+        self.terrain[c as usize] & RIVER_BIT != 0
     }
 
     #[inline]

@@ -31,6 +31,7 @@ export class WorldMap {
   private readonly supplyTex: THREE.DataTexture;
   private readonly fogTex: THREE.DataTexture;
   private readonly sideTex: THREE.DataTexture;
+  private forestTex: THREE.Texture;
   private quality: Quality | null = null;
   private exaggeration = 1;
 
@@ -114,6 +115,20 @@ export class WorldMap {
     this.sideTex.unpackAlignment = 1;
     this.sideTex.needsUpdate = true;
 
+    // Orman maskesi sonradan yüklenir (yüklenene kadar 1x1 boş doku)
+    this.forestTex = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+    this.forestTex.needsUpdate = true;
+    new THREE.TextureLoader().load('/textures/forest.webp', (tex) => {
+      tex.flipY = false;
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.anisotropy = maxAnisotropy;
+      this.forestTex.dispose();
+      this.forestTex = tex;
+      this.material.uniforms.uForest.value = tex;
+    });
+
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: withIncludes(vertGlsl),
@@ -138,6 +153,7 @@ export class WorldMap {
         uSupply: { value: this.supplyTex },
         uFog: { value: this.fogTex },
         uSide: { value: this.sideTex },
+        uForest: { value: this.forestTex },
         uNavSize: { value: new THREE.Vector2(NAV_W, NAV_H) },
         uFogEnabled: { value: 0 },
         uOverlay: { value: 0 },
@@ -272,6 +288,7 @@ export class WorldMap {
     this.supplyTex.dispose();
     this.fogTex.dispose();
     this.sideTex.dispose();
+    this.forestTex.dispose();
     (this.material.uniforms.uNormal.value as THREE.Texture).dispose();
   }
 }

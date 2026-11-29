@@ -6,6 +6,7 @@
 
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { inTauri } from '../ipc/bridge';
+import { loadTerrain } from './terrain';
 import type { CountryMeta, IdRaster } from '../ipc/types';
 import type { CountryDetail, DiploOverview, DiploView, ModInfo, ObjectivesView, SaveHeader, SaveInfo, SimCommand, WarFront } from './types';
 
@@ -107,7 +108,7 @@ class WasmBackend implements SimBackend {
       import('./wasm/ww3_wasm_bg.wasm?url').then((m) => m.default),
       import('../../data/countries.json?raw').then((m) => m.default),
       import('../../data/blocs.json?raw').then((m) => m.default),
-      import('../../data/terrain.bin?url').then(async (m) => new Uint8Array(await (await fetch(m.default)).arrayBuffer())),
+      loadTerrain(),
     ]);
     await mod.default({ module_or_path: wasmUrl });
     const sim = new mod.WasmSim(

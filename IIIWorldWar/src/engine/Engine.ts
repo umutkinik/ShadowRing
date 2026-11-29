@@ -19,6 +19,7 @@ import { worldToLonLat } from './geo';
 import { LabelLayer } from './LabelLayer';
 import { StrategyCamera } from './StrategyCamera';
 import { WorldMap } from './WorldMap';
+import { RiverLayer } from './RiverLayer';
 import { UnitLayer, type FlagAtlas } from './UnitLayer';
 import { loadUnitModels } from './unitModels';
 import { U, UF, VISION } from '../sim/frame';
@@ -37,6 +38,7 @@ const DRAG_THRESHOLD_PX = 4;
 const EDGE_PAN_PX = 6;
 
 export class Engine {
+  private readonly rivers: RiverLayer;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly cam: StrategyCamera;
@@ -107,6 +109,8 @@ export class Engine {
       this.renderer.capabilities.getMaxAnisotropy(),
     );
     this.scene.add(this.map.mesh);
+    this.rivers = new RiverLayer((x, z) => this.map.heightAt(x, z));
+    this.scene.add(this.rivers.mesh);
     // Birim modelleri için ışık (arazi kendi shader'ında aydınlatılır)
     this.scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3428, 1.6));
     const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
@@ -154,6 +158,7 @@ export class Engine {
     this.labels.textScale = this.units.textScale = s.interface.textScale || 1;
     this.map.setQuality(g.terrainQuality);
     this.map.setExaggeration(g.terrainExaggeration);
+    this.rivers.rebuild();
     if (!this.composer || prev.graphics.antialiasing !== g.antialiasing || prev.graphics.bloom !== g.bloom) {
       this.buildComposer();
     }
@@ -535,6 +540,7 @@ export class Engine {
     this.timer.update(now);
     this.map.tick(this.timer.getElapsed());
     if (this.fogDirty) this.updateFog();
+    this.rivers.update(this.cam.distance, useGame.getState().mapMode === 'terrain');
     this.units.update(
       this.cam.camera,
       this.cam.distance,

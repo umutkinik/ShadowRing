@@ -29,6 +29,7 @@ uniform sampler2D uFog;           // görünürlük (1 = görünür)
 uniform ivec2 uNavSize;
 uniform int uFogEnabled;
 uniform int uOverlay;             // 0 yok · 1 ikmal · 2 istihbarat
+uniform sampler2D uForest;        // orman yoğunluğu (0–1)
 uniform sampler2D uSide;          // R = dost kontrolü, G = savaştaki düşman kontrolü (doğrusal filtreli)
 
 in vec2 vGeoUv;
@@ -196,6 +197,19 @@ void main() {
     } else {
       vec3 pal = paletteAt(id) * (0.55 + 0.6 * diffuse);
       col = mix(terrain, pal, uPaletteMix);
+    }
+    // Orman: koyu yeşil örtü + yakında ağaç dokusu (savunma +%30, hareket yavaş)
+    float forest = smoothstep(0.35, 0.8, texture(uForest, vGeoUv).r);
+    if (forest > 0.0) {
+      vec2 tp = vWorld.xz * 16.0;
+      vec2 cellId = floor(tp);
+      float rnd = fract(sin(dot(cellId, vec2(12.9898, 78.233))) * 43758.5453);
+      vec2 off = (vec2(rnd, fract(rnd * 7.31)) - 0.5) * 0.5;
+      float tree = 1.0 - smoothstep(0.12, 0.34, length(fract(tp) - 0.5 - off));
+      float nearCam = 1.0 - smoothstep(18.0, 60.0, distance(cameraPosition, vWorld));
+      float cover = forest * (uMapMode == 1 ? 0.85 : 0.5);
+      col = mix(col, col * vec3(0.52, 0.74, 0.50), cover);
+      col *= 1.0 - forest * tree * nearCam * 0.38 * step(0.25, rnd);
     }
     // İşgal: işgalcinin renginde çapraz şerit
     ivec2 nc = clamp(ivec2(vGeoUv * vec2(uNavSize)), ivec2(0), uNavSize - 1);

@@ -15,7 +15,7 @@ const NAMES = [
   'scroll-unfurled', 'hourglass', 'minerals', 'stone-pile', 'anvil', 'fire', 'explosion-rays', 'barbed-wire',
   'artillery-shell', 'person', 'crown', 'skull-crossed-bones', 'heart-plus', 'castle', 'broken-shield', 'stack',
   'shaking-hands', 'megaphone', 'receive-money', 'public-speaker', 'sands-of-time', 'hazard-sign',
-  'checked-shield', 'cancel', 'check-mark', 'sprint', 'bullseye', 'sword-clash', 'scroll-quill', 'cycle',
+  'checked-shield', 'cancel', 'check-mark', 'sprint', 'bullseye', 'sword-clash', 'scroll-quill', 'cycle', 'pine-tree',
 ];
 const out = {};
 for (const n of NAMES) {
