@@ -8,6 +8,9 @@ import { createBackend, type SimBackend, type Speed } from './backend';
 import { decodeMessage, type GameEvent } from './frame';
 import { lonLatToCell, type SimCommand } from './types';
 import { audio } from '../audio/audio';
+import { steam } from '../ipc/steam';
+import { initMultiplayer, mp } from './multiplayer';
+import { useMp } from '../store/mpStore';
 import { countryName, normalizeLanguage, translator, type MessageKey } from '../i18n';
 
 const t = () => translator(normalizeLanguage(useGame.getState().settings.interface.language));
@@ -80,6 +83,10 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
           useSim.setState({ eventLog: [...m.events.map((event) => ({ event, tick })).reverse(), ...s.eventLog].slice(0, 50) });
           const p = s.player;
           for (const e of m.events) {
+            // Steam başarımları
+            if (e.type === 'warDeclared' && (e.attacker === p || e.defender === p)) steam.unlock('FIRST_WAR');
+            if (e.type === 'capitulated' && e.country !== p && s.playerWars.includes(e.country)) steam.unlock('FIRST_VICTORY');
+            if (e.type === 'diploAccepted' && (e.from === p || e.to === p) && e.action === 'alliance') steam.unlock('FIRST_ALLIANCE');
             // Başkalarının diplomasi / eğitim olayları oyuncuyu ilgilendirmez
             if ((e.type === 'diploAccepted' || e.type === 'diploRejected') && e.from !== p) continue;
             if ((e.type === 'justificationReady' || e.type === 'unitTrained') && e.country !== p) continue;
@@ -116,6 +123,17 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
     }
   });
   await backend.newGame();
+  await steam.init();
+  await initMultiplayer(
+    (why) => {
+      // Sunucu kapandı / bağlantı koptu: ana menüye dön, yerel simülasyonu geri getir.
+      toast(t()('mp.closed', { x: why }), 'error');
+      useGame.getState().select(0);
+      useSim.setState({ phase: 'menu', pauseMenuOpen: false, selectedUnits: [], eventLog: [] });
+      void backend?.newGame();
+    },
+    (code) => toast(t()(code === 'country_taken' ? 'mp.err.countryTaken' : 'mp.err.connect', { x: code }), 'error'),
+  );
   // İlişki satırı: odak ülke (seçili, yoksa oyuncu) değişince yenile.
   let lastKey = '';
   const refreshRelations = () => {
@@ -157,7 +175,39 @@ const need = () => {
   return backend;
 };
 
+/** Çok oyunculuda hız/duraklatma yalnızca ev sahibindedir. */
+function hostOnly() {
+  const m = useMp.getState();
+  if (m.active && !m.host) {
+    toast(t()('mp.hostOnly'));
+    return false;
+  }
+  return true;
+}
+
+function enterPick() {
+  useGame.getState().select(0);
+  useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], player: -1 });
+}
+
 export const sim = {
+  async hostGame(name: string) {
+    await mp.host(name);
+    enterPick();
+  },
+
+  async joinGame(address: string, name: string) {
+    await mp.join(address, name);
+    enterPick();
+  },
+
+  /** Oturumdan çık ve yerel (tek oyunculu) simülasyona dön. */
+  async leaveMultiplayer() {
+    if (!useMp.getState().active) return;
+    await mp.leave();
+    await need().newGame();
+  },
+
   get backend() {
     return backend;
   },
@@ -171,21 +221,35 @@ export const sim = {
   async playAs(index: number) {
     const b = need();
     await b.command({ type: 'setPlayer', country: index });
+    if (useMp.getState().active) {
+      // Sunucu ülkeyi verdi mi? (başkası almış olabilir) — oyunu ev sahibi başlatır.
+      for (let i = 0; i < 40 && useSim.getState().player !== index; i++) await new Promise((r) => setTimeout(r, 50));
+      if (useSim.getState().player === index) {
+        useSim.setState({ phase: 'playing' });
+        steam.unlock('FIRST_MULTIPLAYER');
+        steam.presence(useGame.getState().countries[index]?.name ?? null);
+      }
+      return;
+    }
     await b.setSpeed(1);
     await b.setPaused(false);
     useSim.setState({ phase: 'playing' });
+    steam.presence(useGame.getState().countries[index]?.name ?? null);
   },
 
   async setSpeed(speed: Speed) {
+    if (!hostOnly()) return;
     await need().setSpeed(speed);
     if (useSim.getState().paused) await need().setPaused(false);
   },
 
   async setPaused(paused: boolean) {
+    if (useMp.getState().active && !useMp.getState().host) return; // sessiz: menü açılışı vb.
     await need().setPaused(paused);
   },
 
   async togglePause() {
+    if (!hostOnly()) return;
     await need().setPaused(!useSim.getState().paused);
   },
 

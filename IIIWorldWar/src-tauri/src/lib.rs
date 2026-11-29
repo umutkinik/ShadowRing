@@ -10,9 +10,11 @@
 
 mod commands;
 mod mods;
+mod net;
 mod saves;
 mod settings;
 mod sim_host;
+mod steam;
 mod world;
 
 use tauri::Manager;
@@ -27,6 +29,8 @@ pub fn run() {
         )
         .manage(world::WorldState::default())
         .manage(sim_host::SimHost::default())
+        .manage(net::NetState::default())
+        .manage(steam::SteamState::init())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -66,6 +70,13 @@ pub fn run() {
             commands::sim_diplomacy,
             commands::sim_diplomacy_overview,
             commands::list_mods,
+            commands::mp_host,
+            commands::mp_join,
+            commands::mp_leave,
+            commands::mp_discover,
+            commands::steam_status,
+            commands::steam_unlock,
+            commands::steam_presence,
             commands::save_game,
             commands::list_saves,
             commands::load_game,

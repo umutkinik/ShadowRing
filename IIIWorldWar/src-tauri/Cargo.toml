@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 ww3-core.workspace = true
+ww3-server.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -25,4 +26,9 @@ log.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-log = "2"
 
-# Faz 4: steamworks = "0.12", mdns-sd, tokio (LAN keşfi)
+# Steam köprüsü (isteğe bağlı): `cargo build --features steam`. Steam istemcisi çalışmıyorsa
+# uygulama Steam'siz açılır.
+steamworks = { version = "0.13", optional = true }
+
+[features]
+steam = ["dep:steamworks"]

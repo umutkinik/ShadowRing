@@ -114,6 +114,14 @@ impl SimHost {
         });
     }
 
+    /// Yerel simülasyonu bırak (çok oyunculu oturuma geçerken).
+    pub fn clear(&self) {
+        self.with(|g| {
+            g.sim = None;
+            g.paused = true;
+        });
+    }
+
     pub fn set_speed(&self, speed: Speed) {
         self.with(|g| g.speed = speed);
     }

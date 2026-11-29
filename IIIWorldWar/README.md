@@ -3,10 +3,11 @@
 Gerçek zamanlı küresel strateji (Real-Time Grand Strategy) — **Tauri v2 + Rust + Three.js**.
 Hedef platformlar: Windows x64, macOS (Apple Silicon & Intel). Dağıtım: Steam.
 
-> Durum: **Faz 3 tamam** — 2 300+ askeri birim (envanterden kurulur), paralel A* yol bulma,
-> saatlik çatışma motoru, ikmal hatları, Utility-AI, savaş/ateşkes/teslimiyet, Fog of War,
-> InstancedMesh ile bayraklı sayaçlar + 3B modeller, İkmal/İstihbarat harita modları.
-> (Faz 2: ekonomi simülasyonu, kayıt, modlar · Faz 1: 3D harita, ayarlar, 5 dil.)
+> Durum: **Faz 4** — yetkili sunuculu çok oyunculu (LAN keşfi + IP ile katılma), adanmış sunucu,
+> Steam köprüsü (isteğe bağlı), üretken müzik ve ses efektleri, paketleme iş akışı.
+> Oynanış: diplomasi (paktlar, ittifak, garanti, savaş gerekçesi), eğitim kuyruğu, otomatik komuta.
+> (Faz 3: 2 300+ birim, A*, çatışma, ikmal, Utility-AI, Fog of War · Faz 2: ekonomi, kayıt, modlar ·
+> Faz 1: 3D harita, ayarlar, 5 dil.)
 
 ## Hızlı başlangıç
 
@@ -20,6 +21,29 @@ npm run data:countries   # data/countries.json + blocs.json'ı World Bank'tan ye
 npm run build            # tsc + vite üretim derlemesi
 npm run tauri:build      # .msi/.exe (Windows) · .dmg/.app (macOS)
 ```
+
+Gereken: Node 22+, Rust 1.92+.
+
+### Çok oyunculu
+
+Ana menü → **Çok oyunculu**. "Oyun kur" bu bilgisayarda sunucuyu başlatır (TCP 47625) ve aynı ağdaki
+oyunculara otomatik görünür (UDP 47624). İnternet üzerinden oynamak için ev sahibi 47625 TCP portunu
+yönlendirir, diğerleri adresle katılır. Oyun hızı ve duraklatma ev sahibindedir.
+
+```bash
+cargo run --release -p ww3-server -- --data data --name "Sunucum"   # adanmış sunucu
+cargo test --release -p ww3-server                                  # uçtan uca ağ testi
+```
+
+### Steam
+
+```bash
+npm run tauri build -- --features steam
+```
+
+`src-tauri/steam_appid.txt` geliştirme içindir (480 = Valve test kimliği; kendi App ID'nizle değiştirin).
+Başarım API adları: `FIRST_WAR`, `FIRST_VICTORY`, `FIRST_ALLIANCE`, `FIRST_MULTIPLAYER`. Steam istemcisi
+çalışmıyorsa oyun Steam'siz açılır. Paketler: `.github/workflows/ww3-release.yml` (elle ya da `ww3-v*` etiketi).
 
 Linux'ta geliştirme için Tauri ön koşulları: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`.
 
@@ -52,8 +76,7 @@ IIIWorldWar/
 │   │   ├── examples/bake_map.rs   # tarayıcı önizlemesi için haritayı önceden pişirir
 │   │   └── tests/natural_earth.rs # gerçek veriyle uçtan uca test
 │   ├── ww3-wasm/              # ✅ ww3-core'un WebAssembly bağlaması (tarayıcı önizlemesi)
-│   ├── ww3-net/               # Faz 4: ortak ağ protokolü (bincode mesajları)
-│   └── ww3-server/            # Faz 4: yetkili (authoritative) sunucu — Axum/Tokio WS
+│   └── ww3-server/            # Faz 4: yetkili sunucu + istemci + LAN keşfi (std TCP/UDP), `ww3-server` ikilisi
 │
 ├── src-tauri/                 # ✅ Masaüstü kabuğu
 │   ├── src/
@@ -183,9 +206,9 @@ sunar; gerekirse `slim_countries.py` kaynağı değiştirilerek seçilebilir.
 | Çift tık | Ülkeye odaklan |
 | WASD / oklar · R/F | Kaydır · yakınlaş/uzaklaş |
 | F1–F7 | Siyasi / Arazi / Bölgesel / Ekonomi / Diplomasi / İkmal / İstihbarat |
-| Sol tık · sol-sürükle | Ülke/birlik seç · kutu seçimi (Shift: ekle) |
-| Sağ tık | Seçili birliklere hareket / saldırı emri |
-| Sağ/orta-sürükle | Haritayı kaydır |
+| Sürükle (her tuş) | Haritayı kaydır |
+| Sol tık · Shift+sürükle | Ülke/birlik seç · birlik kutu seçimi |
+| Sağ tık (macOS: Ctrl+tık) | Seçili birliklere hareket / saldırı emri |
 | Boşluk · 1 / 2 / 3 | Duraklat/devam · hız 1x / 2x / 4x |
 | Ctrl+S | Hızlı kayıt |
 | Esc | Seçimi kaldır → duraklatma menüsü (kaydet / yükle / ayarlar) |

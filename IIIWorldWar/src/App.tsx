@@ -10,6 +10,8 @@ import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
 import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
 import { RightStack } from './hud/RightStack';
+import { MultiplayerDialog } from './hud/Multiplayer';
+import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
 import { sim } from './sim/controller';
 import { toast, useSim } from './store/simStore';
@@ -67,6 +69,7 @@ function useHotkeys() {
       if (e.key === 'Escape') {
         // Katmanlı geri: ayarlar → kayıt penceresi → seçim → duraklatma menüsü
         if (g.settingsOpen) g.setSettingsOpen(false);
+        else if (useMp.getState().dialogOpen) useMp.setState({ dialogOpen: false });
         else if (s.saveDialog) useSim.setState({ saveDialog: null });
         else if (s.confirmWar !== null) useSim.setState({ confirmWar: null });
         else if (s.selectedUnits.length) useSim.setState({ selectedUnits: [] });
@@ -119,6 +122,7 @@ function usePauseMenuFreeze() {
   useEffect(() => {
     let wasPaused = true;
     return useSim.subscribe((s, p) => {
+      if (useMp.getState().active) return; // çok oyunculuda menü dünyayı durdurmaz
       if (s.pauseMenuOpen && !p.pauseMenuOpen) {
         wasPaused = s.paused;
         void sim.setPaused(true);
@@ -157,6 +161,7 @@ export default function App() {
           <RightStack />
           <Alerts />
           <ConfirmWar />
+          <MultiplayerDialog />
           <MainMenu />
           <PauseMenu />
           <SaveDialog />

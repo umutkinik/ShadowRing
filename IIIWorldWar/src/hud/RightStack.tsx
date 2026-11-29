@@ -9,6 +9,7 @@ import { toast, useSim } from '../store/simStore';
 
 import { Flag, Icon } from './Icon';
 import type { GameIconName } from './gameIcons';
+import { PlayersPanel } from './Multiplayer';
 import { WarPanel } from './WarPanel';
 
 function Messages() {
@@ -210,6 +211,7 @@ function Guide() {
 export function RightStack() {
   return (
     <div className="pointer-events-none absolute end-2 top-16 flex max-h-[calc(100vh-14rem)] w-[21rem] flex-col gap-2 overflow-y-auto">
+      <PlayersPanel />
       <WarPanel />
       <Messages />
       <Guide />

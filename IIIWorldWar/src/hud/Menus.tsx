@@ -6,6 +6,8 @@ import { tickToDate } from '../sim/frame';
 import type { SaveInfo } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { toast, useSim } from '../store/simStore';
+import { mp } from '../sim/multiplayer';
+import { useMp } from '../store/mpStore';
 
 function MenuButton({ children, onClick, testId }: { children: string; onClick: () => void; testId?: string }) {
   return (
@@ -37,6 +39,11 @@ export function MainMenu() {
           <MenuButton testId="menu-new" onClick={() => sim.newGame()}>
             {t('menu.newGame')}
           </MenuButton>
+          {mp.available && (
+            <MenuButton testId="menu-mp" onClick={() => useMp.setState({ dialogOpen: true })}>
+              {t('menu.multiplayer')}
+            </MenuButton>
+          )}
           <MenuButton testId="menu-load" onClick={() => useSim.setState({ saveDialog: 'load' })}>
             {t('menu.load')}
           </MenuButton>
@@ -62,7 +69,13 @@ export function PickBanner() {
         <div className="hud-title text-lg">{t('pick.title')}</div>
         <div className="text-sm text-olive-400">{t('pick.hint')}</div>
       </div>
-      <button className="hud-btn text-sm" onClick={() => useSim.setState({ phase: 'menu' })}>
+      <button
+        className="hud-btn text-sm"
+        onClick={() => {
+          void sim.leaveMultiplayer();
+          useSim.setState({ phase: 'menu' });
+        }}
+      >
         {t('pick.back')}
       </button>
     </div>
@@ -90,6 +103,7 @@ export function PauseMenu() {
           <MenuButton
             onClick={() => {
               void sim.setPaused(true);
+              void sim.leaveMultiplayer();
               useGame.getState().select(0);
               useSim.setState({ phase: 'menu', pauseMenuOpen: false });
             }}

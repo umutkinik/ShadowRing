@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ww3-core", "crates/ww3-wasm", "src-tauri"]
-# Faz 4'te eklenecek: "crates/ww3-server", "crates/ww3-net"
+members = ["crates/ww3-core", "crates/ww3-wasm", "crates/ww3-server", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +11,7 @@ authors = ["III World War Team"]
 
 [workspace.dependencies]
 ww3-core = { path = "crates/ww3-core" }
+ww3-server = { path = "crates/ww3-server" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
