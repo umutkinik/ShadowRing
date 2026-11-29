@@ -323,6 +323,7 @@ impl Simulation {
             crate::diplomacy::daily(&mut self.state, &mut self.events);
             let humans = self.human_list();
             crate::diplomacy::ai_offers(&mut self.state, &self.data, &humans, &mut self.events);
+            crate::diplomacy::ai_pacts(&mut self.state, &self.data, &humans, &mut self.events);
             if let Some(nav) = self.data.nav.clone() {
                 self.military_daily(&nav);
             }

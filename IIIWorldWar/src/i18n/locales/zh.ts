@@ -442,4 +442,7 @@ export const zh: Messages = {
   'mp.err.version': "游戏版本不匹配。",
   'mp.err.data': "游戏数据（地图或模组）与主机不一致。",
   'mp.err.connect': "无法连接：{x}",
+  'event.pactSigned': "{a} 与 {b} 签署：{x}。",
+  'event.pactGuarantee': "{a} 保障 {b} 的独立。",
+  'event.pactBroken': "{a} 与 {b} 终止条约：{x}。",
 };

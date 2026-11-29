@@ -441,4 +441,7 @@ export const ru: Messages = {
   'mp.err.version': "Версии игры не совпадают.",
   'mp.err.data': "Данные игры (карта или моды) не совпадают с хостом.",
   'mp.err.connect': "Не удалось подключиться: {x}",
+  'event.pactSigned': "{a} и {b} подписали: {x}.",
+  'event.pactGuarantee': "{a} гарантирует независимость {b}.",
+  'event.pactBroken': "{a} и {b} расторгли пакт: {x}.",
 };

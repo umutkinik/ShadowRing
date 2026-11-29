@@ -442,5 +442,8 @@ export const en = {
   'mp.err.version': "Game versions do not match.",
   'mp.err.data': "Game data (map or mods) does not match the host.",
   'mp.err.connect': "Could not connect: {x}",
+  'event.pactSigned': "{a} and {b} signed: {x}.",
+  'event.pactGuarantee': "{a} guarantees the independence of {b}.",
+  'event.pactBroken': "{a} and {b} ended their pact: {x}.",
 } as const;
 

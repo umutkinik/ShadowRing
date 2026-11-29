@@ -68,6 +68,13 @@ fn main() {
                 sim.step();
             }
         }
+        let d = &sim.state.diplomacy;
+        let cnt = |k| d.pacts.iter().filter(|p| p.kind == k).count();
+        use ww3_core::diplomacy::PactKind as K;
+        println!("paktlar: ittifak {}, saldırmazlık {}, garanti {}", cnt(K::Alliance), cnt(K::NonAggression), cnt(K::Guarantee));
+        for p in d.pacts.iter().take(14) {
+            println!("   {:?} {} – {} (gün {})", p.kind, sim.state.countries[p.a as usize].iso3, sim.state.countries[p.b as usize].iso3, p.since / 24);
+        }
         // Dünya özeti
         let n = sim.state.countries.len() as f64;
         let deficit = sim.state.countries.iter().filter(|c| c.budget.balance() < 0.0).count() as f64;

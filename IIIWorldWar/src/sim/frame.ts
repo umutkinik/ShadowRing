@@ -120,6 +120,8 @@ export type GameEvent =
   | { type: 'justificationReady'; country: number; target: number }
   | { type: 'unitTrained'; country: number; kind: UnitKindId }
   | { type: 'warThreat'; from: number; to: number }
+  | { type: 'pactSigned'; a: number; b: number; kind: import('./types').PactKind }
+  | { type: 'pactBroken'; a: number; b: number; kind: import('./types').PactKind }
   | { type: 'offerReceived'; from: number; to: number; kind: import('./types').PactKind };
 
 export type SimMessage =

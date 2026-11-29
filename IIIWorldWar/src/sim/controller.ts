@@ -45,6 +45,14 @@ function describeEvent(e: GameEvent): string {
       return tr('event.diploRejected', { b: name(e.to), x: tr(`diplo.act.${e.action}` as MessageKey) });
     case 'justificationReady':
       return tr('event.justified', { b: name(e.target) });
+    case 'pactSigned':
+      return tr(e.kind === 'guarantee' ? 'event.pactGuarantee' : 'event.pactSigned', {
+        a: name(e.a),
+        b: name(e.b),
+        x: tr(`diplo.pact.${e.kind === 'guarantee' ? 'alliance' : e.kind}` as MessageKey),
+      });
+    case 'pactBroken':
+      return tr('event.pactBroken', { a: name(e.a), b: name(e.b), x: tr(`diplo.pact.${e.kind}` as MessageKey) });
     case 'warThreat':
       return tr('event.warThreat', { a: name(e.from), b: name(e.to) });
     case 'offerReceived':

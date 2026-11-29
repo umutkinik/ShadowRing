@@ -22,6 +22,9 @@ pub enum GameEvent {
     /// Yapay zekâ `to`'ya karşı savaş hazırlığına başladı.
     WarThreat { from: u16, to: u16 },
     OfferReceived { from: u16, to: u16, kind: PactKind },
+    /// Yapay zekâ ülkeleri arasında pakt (garanti: `a`, `b`'yi garanti eder).
+    PactSigned { a: u16, b: u16, kind: PactKind },
+    PactBroken { a: u16, b: u16, kind: PactKind },
     UnitTrained { country: u16, kind: crate::military::UnitKind },
     Capitulated { country: u16 },
     /// `by`, `country`'nin başkentini ele geçirdi.

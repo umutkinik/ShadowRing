@@ -442,4 +442,7 @@ export const ar: Messages = {
   'mp.err.version': "إصدارات اللعبة غير متطابقة.",
   'mp.err.data': "بيانات اللعبة (الخريطة أو التعديلات) لا تطابق المستضيف.",
   'mp.err.connect': "تعذّر الاتصال: {x}",
+  'event.pactSigned': "{a} و{b} وقّعتا: {x}.",
+  'event.pactGuarantee': "{a} تضمن استقلال {b}.",
+  'event.pactBroken': "{a} و{b} أنهتا الميثاق: {x}.",
 };

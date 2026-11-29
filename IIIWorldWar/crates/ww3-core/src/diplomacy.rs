@@ -422,6 +422,86 @@ pub fn ai_offers(st: &mut GameState, data: &GameData, humans: &[u16], events: &m
     }
 }
 
+/// Bir ülkenin taraf olabileceği en çok pakt (ittifak ağlarının tüm dünyayı sarmasını önler).
+const AI_MAX_PACTS: usize = 3;
+/// Günlük deneme sayısı (rastgele bir ülke × komşuları / blok ortakları).
+const AI_PACT_TRIES: usize = 3;
+
+fn pact_count(st: &GameState, c: u16) -> usize {
+    st.diplomacy.pacts.iter().filter(|p| p.a == c || p.b == c).count()
+}
+
+/// Yapay zekâ ülkeleri kendi aralarında diplomasi yapar: ittifak, saldırmazlık paktı, küçük
+/// komşuya garanti; ilişkiler bozulunca saldırmazlık paktını bozar. İki taraf da istekli olmalıdır.
+pub fn ai_pacts(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut Vec<GameEvent>) {
+    let n = data.len();
+    if n < 2 {
+        return;
+    }
+    let ai = |st: &GameState, c: u16| !humans.contains(&c) && !st.countries[c as usize].capitulated;
+    // Düşmanlaşan taraflar saldırmazlık paktını bozar
+    let broken: Vec<(u16, u16)> = st
+        .diplomacy
+        .pacts
+        .iter()
+        .filter(|p| p.kind == PactKind::NonAggression && ai(st, p.a) && ai(st, p.b) && rel(st, p.a, p.b) <= -60)
+        .map(|p| (p.a, p.b))
+        .collect();
+    for (a, b) in broken {
+        st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && p.a == a && p.b == b));
+        events.push(GameEvent::PactBroken { a, b, kind: PactKind::NonAggression });
+    }
+    for _ in 0..AI_PACT_TRIES {
+        let a = (st.next_random() * n as f64) as u16 % n as u16;
+        if !ai(st, a) || pact_count(st, a) >= AI_MAX_PACTS {
+            continue;
+        }
+        // Adaylar: kara komşuları + blok ortakları
+        let mut cand: Vec<u16> = data.nav.as_ref().map(|nav| nav.neighbors[a as usize].clone()).unwrap_or_default();
+        for &b in &data.country_blocs[a as usize] {
+            cand.extend(data.blocs[b as usize].members.iter().copied());
+        }
+        cand.retain(|&b| b != a && ai(st, b) && pact_count(st, b) < AI_MAX_PACTS && !opposed(st, a, b));
+        cand.sort_unstable();
+        cand.dedup();
+        if cand.is_empty() {
+            continue;
+        }
+        let b = cand[(st.next_random() * cand.len() as f64) as usize % cand.len()];
+        let neighbors = data.nav.as_ref().is_some_and(|nav| nav.neighbors[a as usize].contains(&b));
+        let r = rel(st, a, b) as i32;
+        let willing = |st: &GameState, action, margin: i32| {
+            !blocked_ignoring_cost(st, data, a, b, action)
+                && evaluate(st, data, a, b, action).is_some_and(|e| e.score >= margin)
+                && evaluate(st, data, b, a, action).is_some_and(|e| e.score >= margin)
+        };
+        let tick = st.tick;
+        if willing(st, DiploAction::Alliance, 10) {
+            st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && ((p.a == a && p.b == b) || (p.a == b && p.b == a))));
+            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Alliance, since: tick });
+            add_rel(st, a, b, 10);
+            events.push(GameEvent::PactSigned { a, b, kind: PactKind::Alliance });
+        } else if neighbors && (-45..=30).contains(&r) && willing(st, DiploAction::NonAggression, 0) {
+            // Gergin ama düşman olmayan komşular birbirini güvenceye alır
+            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::NonAggression, since: tick });
+            add_rel(st, a, b, 10);
+            events.push(GameEvent::PactSigned { a, b, kind: PactKind::NonAggression });
+        } else if neighbors
+            && r >= 40
+            && !has_pact(st, a, b, PactKind::Guarantee)
+            && !has_pact(st, a, b, PactKind::Alliance)
+            && !data.military_allies[a as usize * n + b as usize]
+            && ai::power(st, a) > ai::power(st, b) * 3.0
+            && (0..n as u16).any(|c| c != a && rel(st, b, c) <= -60 && ai::power(st, c) > ai::power(st, b))
+        {
+            // Büyük güç, tehdit altındaki dost küçük komşusunu garanti eder
+            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Guarantee, since: tick });
+            add_rel(st, a, b, 10);
+            events.push(GameEvent::PactSigned { a, b, kind: PactKind::Guarantee });
+        }
+    }
+}
+
 fn blocked_ignoring_cost(st: &GameState, data: &GameData, from: u16, to: u16, action: DiploAction) -> bool {
     matches!(blocked(st, data, from, to, action), Some(w) if w != "noInfluence")
 }

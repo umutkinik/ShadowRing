@@ -441,4 +441,7 @@ export const tr: Messages = {
   'mp.err.version': "Oyun sürümleri uyuşmuyor.",
   'mp.err.data': "Oyun verisi (harita ya da modlar) ev sahibiyle uyuşmuyor.",
   'mp.err.connect': "Bağlanılamadı: {x}",
+  'event.pactSigned': "{a} ile {b} anlaştı: {x}.",
+  'event.pactGuarantee': "{a}, {b} ülkesinin bağımsızlığını garanti etti.",
+  'event.pactBroken': "{a} ile {b} paktı bozdu: {x}.",
 };
