@@ -116,3 +116,71 @@ fn world_war_scenario() {
     }
     assert_eq!(sim.state, b.state);
 }
+
+/// Barış konferansı: teslim olan ülke için ilhak / kukla / tazminat sonuçları.
+#[test]
+fn peace_conference_terms() {
+    use ww3_core::peace::{self, Terms};
+    let data = data();
+    let nav = data.nav.clone().unwrap();
+    let iso = |s: &str| data.index_of(s).unwrap() as u16;
+    let (tur, syr) = (iso("TUR"), iso("SYR"));
+    let mut sim = Simulation::new_game(data.clone());
+    sim.queue(Command::SetAiAggression { value: 0.0 });
+    sim.queue(Command::SetPlayer { country: tur });
+    sim.queue(Command::SetAutoCommand { country: tur, on: true });
+    sim.queue(Command::DeclareWar { country: tur, target: syr });
+    let mut days = 0;
+    while !sim.state.countries[syr as usize].capitulated {
+        for _ in 0..TICKS_PER_DAY {
+            sim.step();
+        }
+        days += 1;
+        assert!(days < 400, "Suriye 400 günde teslim olmadı");
+    }
+    eprintln!("Suriye {days}. günde teslim oldu");
+    // Oyuncu galip: konferans kararını bekler (yapay zekâ gibi hemen çözülmez)
+    assert!(sim.state.conferences.iter().any(|c| c.loser == syr && c.victor == tur));
+    let view = sim.detail(tur as usize).unwrap().conferences;
+    assert_eq!(view.len(), 1);
+    assert!(view[0].annex_share > 0.5 && view[0].reparations > 0.0);
+    let cells = &nav.country_cells[syr as usize];
+    let base = sim.state.clone();
+
+    // 1) İlhak: tüm Suriye hücreleri başkasının, ekonomi galibe eklenir, ülke haritadan silinir
+    let gdp0 = sim.state.countries[tur as usize].gdp;
+    sim.queue(Command::PeaceTerms { country: tur, loser: syr, terms: Terms::Annex });
+    sim.step();
+    assert_eq!(peace::annexed_by(&sim.state, syr), Some(tur));
+    assert!(cells.iter().all(|&c| sim.state.controller[c as usize] != syr + 1));
+    assert!(sim.state.countries[tur as usize].gdp > gdp0);
+    assert!(sim.state.countries[syr as usize].capitulated && sim.state.conferences.is_empty());
+    let layers = ww3_core::snapshot::encode_layers(&sim, false).unwrap();
+    let occ = |c: u32| u16::from_le_bytes(layers[24 + c as usize * 2..26 + c as usize * 2].try_into().unwrap());
+    assert!(occ(cells[0]) & 0x8000 != 0, "ilhak edilen hücre kalıcı toprak olarak işaretlenmeli");
+    // İlhak edilen toprak sonraki günlerde geri verilmez
+    for _ in 0..TICKS_PER_DAY * 3 {
+        sim.step();
+    }
+    assert!(cells.iter().all(|&c| sim.state.controller[c as usize] != syr + 1));
+
+    // 2) Kukla: ülke geri kurulur, müttefik olur, haraç öder
+    let mut sim = Simulation::from_state(data.clone(), base.clone()).unwrap();
+    sim.queue(Command::PeaceTerms { country: tur, loser: syr, terms: Terms::Puppet });
+    sim.step();
+    assert_eq!(peace::puppet_of(&sim.state, syr), Some(tur));
+    assert!(!sim.state.countries[syr as usize].capitulated);
+    assert!(cells.iter().all(|&c| sim.state.controller[c as usize] == syr + 1));
+    assert!(ww3_core::war::allied(&data, &sim.state, tur, syr));
+
+    // 3) Tazminat: serbest bırakılır, borçlanır, saldırmazlık paktı kurulur
+    let mut sim = Simulation::from_state(data.clone(), base).unwrap();
+    let debt0 = sim.state.countries[syr as usize].debt;
+    sim.queue(Command::PeaceTerms { country: tur, loser: syr, terms: Terms::Liberate });
+    // Galip olmayan ülkenin kararı yok sayılır
+    sim.queue(Command::PeaceTerms { country: syr, loser: syr, terms: Terms::Annex });
+    sim.step();
+    assert!(!sim.state.countries[syr as usize].capitulated && sim.state.countries[syr as usize].debt > debt0);
+    assert!(ww3_core::diplomacy::has_pact(&sim.state, tur, syr, ww3_core::diplomacy::PactKind::NonAggression));
+    assert!(peace::annexed_by(&sim.state, syr).is_none());
+}

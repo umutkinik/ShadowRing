@@ -57,6 +57,10 @@ function describeEvent(e: GameEvent): string {
       return tr('event.objective', { x: tr(`obj.${e.kind}` as MessageKey, { b: '' }).replace(/[:：]\s*$/, '') });
     case 'victory':
       return tr('end.victory');
+    case 'peaceConference':
+      return tr('event.conference', { a: name(e.victor), b: name(e.loser) });
+    case 'peaceSettled':
+      return tr(`event.settled.${e.terms}` as MessageKey, { a: name(e.victor), b: name(e.loser) });
     case 'warThreat':
       return tr('event.warThreat', { a: name(e.from), b: name(e.to) });
     case 'offerReceived':
@@ -105,6 +109,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if (e.type === 'peaceOffered' && e.to !== p && e.from !== p) continue;
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
             if ((e.type === 'objectiveCompleted' || e.type === 'victory') && e.country !== p) continue;
+            if (e.type === 'peaceConference' && e.victor !== p) continue; // sonucu ayrıca duyurulur
             if (e.type === 'victory') useSim.setState({ endScreen: 'victory' });
             if (e.type === 'capitulated' && e.country === p) useSim.setState({ endScreen: 'defeat' });
             // Dünya haberi paktlar: yalnızca oyuncuyu ilgilendirenler bildirilir

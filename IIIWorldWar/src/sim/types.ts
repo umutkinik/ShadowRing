@@ -20,7 +20,19 @@ export type SimCommand =
   | { type: 'setAutoCommand'; country: number; on: boolean }
   | { type: 'answerOffer'; country: number; from: number; accept: boolean }
   | { type: 'assignArmy'; country: number; units: number[]; army: number }
-  | { type: 'setArmyStance'; country: number; army: number; stance: Stance };
+  | { type: 'setArmyStance'; country: number; army: number; stance: Stance }
+  | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind };
+
+export type PeaceTermsKind = 'annex' | 'puppet' | 'liberate';
+
+export interface ConferenceView {
+  loser: number;
+  daysLeft: number;
+  annexShare: number;
+  annexGdp: number;
+  tributePerDay: number;
+  reparations: number;
+}
 
 export type Stance = 'manual' | 'attack' | 'defend';
 
@@ -165,6 +177,9 @@ export interface CountryDetail {
   autoCommand: boolean;
   neighbors: number[];
   armies: { owner: number; id: number; stance: Stance }[];
+  annexedBy: number | null;
+  puppetOf: number | null;
+  conferences: ConferenceView[];
 }
 
 export interface WarFront {

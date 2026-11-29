@@ -212,6 +212,13 @@ pub struct GameState {
     /// Oyuncu orduları (duruşlarıyla); birimler `Unit::army` ile bağlanır.
     pub armies: Vec<crate::military::Army>,
     pub objectives: Vec<crate::objectives::PlayerObjectives>,
+    // ---- Barış sonuçları ----
+    /// Karar bekleyen barış konferansları
+    pub conferences: Vec<crate::peace::Conference>,
+    /// (ilhak edilen, ana galip)
+    pub annexed: Vec<(u16, u16)>,
+    /// (kukla, efendi)
+    pub puppets: Vec<(u16, u16)>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.

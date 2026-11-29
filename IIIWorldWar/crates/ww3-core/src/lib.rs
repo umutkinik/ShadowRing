@@ -27,6 +27,7 @@ pub mod map;
 pub mod military;
 pub mod nav;
 pub mod objectives;
+pub mod peace;
 pub mod save;
 pub mod sim;
 pub mod snapshot;

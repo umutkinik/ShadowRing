@@ -25,6 +25,8 @@ export class LabelLayer {
   private lang: Language = 'en';
   private texts = new Map<number, string>();
   enabled = true;
+  /** Etiketi gizlenen ülke ID'leri (ilhak edilenler) */
+  hidden = new Set<number>();
   /** Oyuncunun metin boyutu ayarı */
   textScale = 1;
 
@@ -76,6 +78,7 @@ export class LabelLayer {
     ctx.lineJoin = 'round';
 
     for (const c of this.order) {
+      if (this.hidden.has(c.id)) continue; // ilhak edilmiş ülke
       const [lon, lat] = c.label;
       const p = this.project(cam, lon, lat, this.v, w, h);
       if (p.z > 1 || p.x < -200 || p.x > w + 200 || p.y < -50 || p.y > h + 50) continue;

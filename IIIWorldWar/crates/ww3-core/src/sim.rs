@@ -80,6 +80,8 @@ pub enum Command {
     /// Birlikleri orduya bağla (`army = 0`: ordudan çıkar). Ordu yoksa oluşturulur.
     AssignArmy { country: u16, units: Vec<u32>, army: u8 },
     SetArmyStance { country: u16, army: u8, stance: Stance },
+    /// Barış konferansı kararı (yalnızca galip).
+    PeaceTerms { country: u16, loser: u16, terms: crate::peace::Terms },
 }
 
 impl Command {
@@ -101,7 +103,8 @@ impl Command {
             | Command::SetAutoCommand { country, .. }
             | Command::AnswerOffer { country, .. }
             | Command::AssignArmy { country, .. }
-            | Command::SetArmyStance { country, .. } => Some(*country),
+            | Command::SetArmyStance { country, .. }
+            | Command::PeaceTerms { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
         }
     }
@@ -164,6 +167,9 @@ impl Simulation {
             auto_command: Vec::new(),
             armies: Vec::new(),
             objectives: Vec::new(),
+            conferences: Vec::new(),
+            annexed: Vec::new(),
+            puppets: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
         sim.deploy_initial_forces();
@@ -442,6 +448,7 @@ impl Simulation {
         self.ai_mobilize();
         let wars_before = self.state.wars.len();
         war::check_capitulation(&mut self.state, nav, &mut self.events);
+        crate::peace::daily(&mut self.state, &data, nav, &humans, &mut self.events);
         let changed = ai::daily_decisions(&mut self.state, &ctx, &humans, &mut self.events);
         if changed || wars_before != self.state.wars.len() {
             self.rebuild_war_matrix();
@@ -500,6 +507,7 @@ impl Simulation {
                 | Command::AnswerOffer { .. }
                 | Command::AssignArmy { .. }
                 | Command::SetArmyStance { .. }
+                | Command::PeaceTerms { .. }
         ) {
             return self.apply_military(cmd);
         }
@@ -589,6 +597,11 @@ impl Simulation {
             Command::SetArmyStance { country, army, stance } => {
                 if let Some(a) = self.state.armies.iter_mut().find(|a| a.owner == country && a.id == army) {
                     a.stance = stance;
+                }
+            }
+            Command::PeaceTerms { country, loser, terms } => {
+                if let Some(nav) = self.data.nav.clone() {
+                    crate::peace::resolve(&mut self.state, &self.data, &nav, country, loser, terms, &mut self.events);
                 }
             }
             Command::AnswerOffer { country, from, accept } => {
@@ -905,6 +918,9 @@ impl Simulation {
             auto_command: self.state.auto_command.contains(&(i as u16)),
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
             armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
+            annexed_by: crate::peace::annexed_by(&self.state, i as u16),
+            puppet_of: crate::peace::puppet_of(&self.state, i as u16),
+            conferences: crate::peace::views(&self.state, self.data.nav.as_deref(), i as u16),
         })
     }
 }
@@ -972,6 +988,10 @@ pub struct CountryDetail {
     /// Kara komşuları (ülke indeksleri)
     pub neighbors: Vec<u16>,
     pub armies: Vec<Army>,
+    pub annexed_by: Option<u16>,
+    pub puppet_of: Option<u16>,
+    /// Bu ülkenin karar vermesi gereken barış konferansları
+    pub conferences: Vec<crate::peace::ConferenceView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

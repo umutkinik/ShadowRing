@@ -213,9 +213,12 @@ void main() {
     }
     // İşgal: işgalcinin renginde çapraz şerit
     ivec2 nc = clamp(ivec2(vGeoUv * vec2(uNavSize)), ivec2(0), uNavSize - 1);
-    int occ = int(texelFetch(uOcc, nc, 0).r);
+    int occRaw = int(texelFetch(uOcc, nc, 0).r);
+    bool annexed = occRaw >= 32768;   // 15. bit: kalıcı (ilhak edilmiş) toprak
+    int occ = occRaw & 32767;
     if (occ > 0 && uMapMode != 1) {
-      float stripe = smoothstep(0.42, 0.5, abs(fract((vWorld.x - vWorld.z) * 1.4) - 0.5) * 2.0);
+      // İşgal şeritli, ilhak düz renk
+      float stripe = annexed ? 0.0 : smoothstep(0.42, 0.5, abs(fract((vWorld.x - vWorld.z) * 1.4) - 0.5) * 2.0);
       vec3 oc = texelFetch(uPolitical, ivec2(occ, 0), 0).rgb * (0.55 + 0.6 * diffuse);
       col = mix(col, oc, (1.0 - stripe) * 0.85);
     }

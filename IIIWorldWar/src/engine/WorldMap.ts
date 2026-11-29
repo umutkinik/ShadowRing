@@ -180,8 +180,24 @@ export class WorldMap {
     this.material.uniforms.uHeightScale.value = METERS_TO_UNITS * e;
   }
 
+  /** İlhak edilen ülke ID → yeni sahibinin ID'si: siyasi renkler buna göre boyanır. */
+  private owners = new Map<number, number>();
+  private mode: MapMode = 'political';
+
+  setOwners(owners: Map<number, number>) {
+    this.owners = owners;
+    this.politicalTex.image.data = buildPalette(this.countries, this.ownerColor(politicalColor));
+    this.politicalTex.needsUpdate = true;
+    this.setMapMode(this.mode);
+  }
+
+  private ownerColor(color: (c: CountryMeta) => [number, number, number]) {
+    return (c: CountryMeta) => color(this.countries[(this.owners.get(c.id) ?? c.id) - 1] ?? c);
+  }
+
   /** Statik paletli modlar burada; canlı veri modları (ekonomi, diplomasi) `setPalette` ile beslenir. */
   setMapMode(mode: MapMode) {
+    this.mode = mode;
     const u = this.material.uniforms;
     if (mode === 'terrain') {
       u.uMapMode.value = 1;
@@ -191,7 +207,7 @@ export class WorldMap {
     u.uOverlay.value = mode === 'logistics' ? 1 : mode === 'intel' ? 2 : 0;
     if (mode === 'political' || mode === 'region' || mode === 'logistics' || mode === 'intel') {
       this.setPalette(
-        buildPalette(this.countries, mode === 'region' ? regionColor : politicalColor),
+        buildPalette(this.countries, mode === 'region' ? regionColor : this.ownerColor(politicalColor)),
         mode === 'region' ? 0.8 : 0.72,
       );
     }

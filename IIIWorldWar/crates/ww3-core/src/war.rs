@@ -23,6 +23,8 @@ pub enum GameEvent {
     WarThreat { from: u16, to: u16 },
     OfferReceived { from: u16, to: u16, kind: PactKind },
     ObjectiveCompleted { country: u16, kind: String },
+    PeaceConference { loser: u16, victor: u16 },
+    PeaceSettled { victor: u16, loser: u16, terms: crate::peace::Terms },
     Victory { country: u16 },
     /// Yapay zekâ ülkeleri arasında pakt (garanti: `a`, `b`'yi garanti eder).
     PactSigned { a: u16, b: u16, kind: PactKind },
@@ -222,6 +224,7 @@ pub fn check_capitulation(st: &mut GameState, nav: &NavGrid, events: &mut Vec<Ga
             }
             st.wars.retain(|w| !w.attackers.is_empty() && !w.defenders.is_empty());
             events.push(GameEvent::Capitulated { country: me });
+            crate::peace::open(st, nav, me, events);
         }
     }
 }

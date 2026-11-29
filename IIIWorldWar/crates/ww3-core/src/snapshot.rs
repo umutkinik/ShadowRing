@@ -80,7 +80,7 @@ pub fn encode_for(sim: &Simulation, speed: Speed, paused: bool, with_countries: 
     out.resize(HEADER_LEN, 0);
 
     let mut row = [0f32; FIELD_COUNT];
-    for c in st.countries.iter().take(n) {
+    for (idx, c) in st.countries.iter().enumerate().take(n) {
         use field::*;
         let econ = c.gdp / c.base.gdp.max(1.0);
         let pop = c.population / c.base.population.max(1.0);
@@ -106,7 +106,11 @@ pub fn encode_for(sim: &Simulation, speed: Speed, paused: bool, with_countries: 
         row[BALANCE_BN] = (c.budget.balance() / 1e9) as f32;
         row[MILITARY_POWER] = c.equipment.power() as f32;
         row[NUCLEAR_WARHEADS] = c.equipment.nuclear_warheads as f32;
-        row[CONSTRUCTION] = c.construction.len() as f32;
+        // Negatif: ülke ilhak edilmiş; değer −(galip indeksi + 1) (etiket gizlenir, galibin rengine boyanır)
+        row[CONSTRUCTION] = match st.annexed.iter().find(|&&(l, _)| l as usize == idx) {
+            Some(&(_, winner)) => -(winner as f32 + 1.0),
+            None => c.construction.len() as f32,
+        };
         for v in row {
             out.extend_from_slice(&v.to_le_bytes());
         }
@@ -306,9 +310,18 @@ pub fn encode_layers_for(sim: &Simulation, viewer: Option<u16>) -> Option<Vec<u8
     out.extend_from_slice(&nav.h.to_le_bytes());
     out.extend_from_slice(&st.control_rev.to_le_bytes());
     out.extend_from_slice(&(supply.is_some() as u32).to_le_bytes());
+    let mut annexed = vec![false; st.countries.len()];
+    for &(l, _) in &st.annexed {
+        annexed[l as usize] = true;
+    }
     // İşgalci: kontrol eden asıl sahip değilse ülke indeksi + 1, değilse 0 (ön yüz şerit çizer).
     for (&c, &home) in st.controller.iter().zip(&nav.home) {
-        let occ = if c != home { c } else { 0 };
+        // 15. bit: asıl sahibi ilhak edilmiş → kalıcı toprak (şerit yerine düz renk)
+        let occ = if c != home {
+            c | if home != 0 && annexed[home as usize - 1] { 0x8000 } else { 0 }
+        } else {
+            0
+        };
         out.extend_from_slice(&occ.to_le_bytes());
     }
     if let Some(s) = supply {

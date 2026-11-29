@@ -120,6 +120,8 @@ function Overview({ index, detail }: { index: number; detail: CountryDetail | nu
   const v = (f: number) => field(s, index, f);
   const gdp = v(F.GDP_BN) * 1e9;
   const pop = v(F.POPULATION_M) * 1e6;
+  const all = useGame((g) => g.countries);
+  const nameOf = (i: number) => (all[i] ? countryName(all[i], lang) : '?');
   const relToPlayer =
     player >= 0 && player !== index && relations?.index === index ? relations.row[player] : undefined;
 
@@ -144,6 +146,12 @@ function Overview({ index, detail }: { index: number; detail: CountryDetail | nu
           tone={relToPlayer >= 15 ? 'good' : relToPlayer <= -15 ? 'bad' : undefined}
         />
       ) : null}
+      {detail && detail.annexedBy !== null && (
+        <Row label={t('peace.status')} value={t('peace.annexedBy', { a: nameOf(detail.annexedBy) })} tone="bad" />
+      )}
+      {detail && detail.puppetOf !== null && (
+        <Row label={t('peace.status')} value={t('peace.puppetOf', { a: nameOf(detail.puppetOf) })} />
+      )}
       {detail && (detail.atWarWith.length > 0 || detail.capitulated) && (
         <Section title={t('war.atWarWith')}>
           {detail.capitulated && <div className="font-semibold text-alert-500">{t('war.capitulated')}</div>}

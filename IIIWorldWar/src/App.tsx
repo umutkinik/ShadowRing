@@ -12,6 +12,7 @@ import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
 import { RightStack } from './hud/RightStack';
 import { ArmyBar } from './hud/Armies';
 import { EndScreen } from './hud/Objectives';
+import { PeaceConference } from './hud/Peace';
 import { MultiplayerDialog } from './hud/Multiplayer';
 import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
@@ -183,6 +184,7 @@ export default function App() {
           <Alerts />
           <ConfirmWar />
           <MultiplayerDialog />
+          <PeaceConference />
           <EndScreen />
           <MainMenu />
           <PauseMenu />

@@ -217,7 +217,8 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &m
                 continue;
             }
             for &b in &nav.neighbors[a as usize] {
-                if st.relations[a as usize * n + b as usize] > -90
+                if crate::peace::puppet_of(st, a).is_some()
+                    || st.relations[a as usize * n + b as usize] > -90
                     || st.countries[b as usize].capitulated
                     || st.wars.iter().any(|w| w.opposed(a, b))
                 {

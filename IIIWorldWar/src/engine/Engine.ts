@@ -207,6 +207,25 @@ export class Engine {
     this.unsubs.push(
       useSim.subscribe((st, prev) => {
         if (st.revision !== prev.revision || st.relations !== prev.relations) this.updateLivePalette();
+        if (st.revision !== prev.revision && st.data) {
+          // İlhak edilen ülkelerin etiketi gizlenir (alan −1 ile işaretlenir)
+          const hidden = new Set<number>();
+          const owners = new Map<number, number>();
+          const n = st.data.length / st.fieldCount;
+          for (let i = 0; i < n; i++) {
+            const v = field(st, i, F.CONSTRUCTION);
+            if (v < 0) {
+              hidden.add(i + 1);
+              owners.set(i + 1, -v); // −(galip indeksi + 1) → galip ID
+            }
+          }
+          if (hidden.size !== this.labels.hidden.size) {
+            this.labels.hidden = hidden;
+            this.labelsDirty = true;
+            this.map.setOwners(owners);
+            this.updateLivePalette();
+          }
+        }
         if (st.units !== prev.units && st.units) {
           this.units.setFrame(st.units);
           this.fogDirty = true;
@@ -299,7 +318,7 @@ export class Engine {
       for (let c = 0; c < base.length; c++) {
         const home = this.navHome[c];
         if (!home) continue;
-        const ctrl = occ && occ[c] ? occ[c] : home;
+        const ctrl = occ && occ[c] ? occ[c] & 0x7fff : home;
         if (friendly.has(ctrl - 1)) {
           base[c] = 1;
           this.sides[c * 2] = 255;

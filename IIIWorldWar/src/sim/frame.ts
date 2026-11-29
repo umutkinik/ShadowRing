@@ -122,6 +122,8 @@ export type GameEvent =
   | { type: 'warThreat'; from: number; to: number }
   | { type: 'objectiveCompleted'; country: number; kind: string }
   | { type: 'victory'; country: number }
+  | { type: 'peaceConference'; loser: number; victor: number }
+  | { type: 'peaceSettled'; victor: number; loser: number; terms: import('./types').PeaceTermsKind }
   | { type: 'pactSigned'; a: number; b: number; kind: import('./types').PactKind }
   | { type: 'pactBroken'; a: number; b: number; kind: import('./types').PactKind }
   | { type: 'offerReceived'; from: number; to: number; kind: import('./types').PactKind };
