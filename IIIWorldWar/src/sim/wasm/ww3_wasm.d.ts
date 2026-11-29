@@ -7,6 +7,10 @@ export class WasmSim {
    */
   layersKey(): number;
   /**
+   * Oyuncu hedefleri (JSON) ya da boş dize.
+   */
+  objectives(player: number): string;
+  /**
    * Kayıt başlığı (JSON), gövdeyi açmadan.
    */
   static saveHeader(bytes: Uint8Array): string;
@@ -80,6 +84,7 @@ export interface InitOutput {
   readonly wasmsim_load: (a: number, b: number, c: number, d: number) => void;
   readonly wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
   readonly wasmsim_newGame: (a: number) => void;
+  readonly wasmsim_objectives: (a: number, b: number, c: number) => void;
   readonly wasmsim_relations: (a: number, b: number, c: number) => void;
   readonly wasmsim_revision: (a: number) => number;
   readonly wasmsim_save: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -90,8 +95,8 @@ export interface InitOutput {
   readonly wasmsim_units: (a: number, b: number) => void;
   readonly wasmsim_warSummary: (a: number, b: number, c: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
-  readonly __wbindgen_export_0: (a: number, b: number) => number;
-  readonly __wbindgen_export_1: (a: number, b: number, c: number) => void;
+  readonly __wbindgen_export_0: (a: number, b: number, c: number) => void;
+  readonly __wbindgen_export_1: (a: number, b: number) => number;
   readonly __wbindgen_export_2: (a: number, b: number, c: number, d: number) => number;
 }
 

@@ -18,7 +18,26 @@ export type SimCommand =
   | { type: 'diplo'; country: number; target: number; action: DiploAction }
   | { type: 'cancelTraining'; country: number; index: number }
   | { type: 'setAutoCommand'; country: number; on: boolean }
-  | { type: 'answerOffer'; country: number; from: number; accept: boolean };
+  | { type: 'answerOffer'; country: number; from: number; accept: boolean }
+  | { type: 'assignArmy'; country: number; units: number[]; army: number }
+  | { type: 'setArmyStance'; country: number; army: number; stance: Stance };
+
+export type Stance = 'manual' | 'attack' | 'defend';
+
+export interface ObjectiveView {
+  kind: string;
+  progress: number;
+  done: boolean;
+  current: number;
+  goal: number;
+  target: number | null;
+}
+
+export interface ObjectivesView {
+  items: ObjectiveView[];
+  score: number;
+  victory: boolean;
+}
 
 export type DiploAction =
   | 'improveRelations'
@@ -145,6 +164,7 @@ export interface CountryDetail {
   influence: number;
   autoCommand: boolean;
   neighbors: number[];
+  armies: { owner: number; id: number; stance: Stance }[];
 }
 
 export interface WarFront {

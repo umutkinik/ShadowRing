@@ -197,6 +197,18 @@ pub fn sim_diplomacy_overview(
     host.read(|s| s.diplomacy_overview(player)).flatten()
 }
 
+#[tauri::command]
+pub fn sim_objectives(
+    host: State<SimHost>,
+    net: State<NetState>,
+    player: u16,
+) -> Option<ww3_core::objectives::ObjectivesView> {
+    if let Some(c) = net.client() {
+        return net::rpc(&c, RpcRequest::Objectives { player }).ok().flatten();
+    }
+    host.read(|s| s.objectives(player)).flatten()
+}
+
 /// İlişki satırı: `Int8Array` olarak okunacak ham baytlar.
 #[tauri::command]
 pub fn sim_relations(host: State<SimHost>, net: State<NetState>, index: u16) -> Response {

@@ -209,6 +209,9 @@ pub struct GameState {
     pub training: Vec<Training>,
     /// Ordusunu yapay zekâya ("Genelkurmay") devreden insan oyuncular.
     pub auto_command: Vec<u16>,
+    /// Oyuncu orduları (duruşlarıyla); birimler `Unit::army` ile bağlanır.
+    pub armies: Vec<crate::military::Army>,
+    pub objectives: Vec<crate::objectives::PlayerObjectives>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.

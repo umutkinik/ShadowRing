@@ -7,7 +7,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { inTauri } from '../ipc/bridge';
 import type { CountryMeta, IdRaster } from '../ipc/types';
-import type { CountryDetail, DiploOverview, DiploView, ModInfo, SaveHeader, SaveInfo, SimCommand, WarFront } from './types';
+import type { CountryDetail, DiploOverview, DiploView, ModInfo, ObjectivesView, SaveHeader, SaveInfo, SimCommand, WarFront } from './types';
 
 export type Speed = 1 | 2 | 4;
 
@@ -23,6 +23,7 @@ export interface SimBackend {
   warSummary(player: number): Promise<WarFront[]>;
   diplomacy(player: number, target: number): Promise<DiploView | null>;
   diplomacyOverview(player: number): Promise<DiploOverview | null>;
+  objectives(player: number): Promise<ObjectivesView | null>;
   save(name: string): Promise<SaveInfo>;
   listSaves(): Promise<SaveInfo[]>;
   load(id: string): Promise<void>;
@@ -52,6 +53,7 @@ class TauriBackend implements SimBackend {
   warSummary = (player: number) => invoke<WarFront[]>('sim_war_summary', { player });
   diplomacy = (player: number, target: number) => invoke<DiploView | null>('sim_diplomacy', { player, target });
   diplomacyOverview = (player: number) => invoke<DiploOverview | null>('sim_diplomacy_overview', { player });
+  objectives = (player: number) => invoke<ObjectivesView | null>('sim_objectives', { player });
   save = (name: string) => invoke<SaveInfo>('save_game', { name });
   listSaves = () => invoke<SaveInfo[]>('list_saves');
   load = (id: string) => invoke<void>('load_game', { id });
@@ -203,6 +205,10 @@ class WasmBackend implements SimBackend {
   async diplomacy(player: number, target: number) {
     const s = this.sim.diplomacy(player, target);
     return s ? (JSON.parse(s) as DiploView) : null;
+  }
+  async objectives(player: number) {
+    const s = this.sim.objectives(player);
+    return s ? (JSON.parse(s) as ObjectivesView) : null;
   }
   async diplomacyOverview(player: number) {
     const s = this.sim.diplomacyOverview(player);

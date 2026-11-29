@@ -10,6 +10,8 @@ import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
 import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
 import { RightStack } from './hud/RightStack';
+import { ArmyBar } from './hud/Armies';
+import { EndScreen } from './hud/Objectives';
 import { MultiplayerDialog } from './hud/Multiplayer';
 import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
@@ -97,6 +99,24 @@ function useHotkeys() {
         void sim.togglePause();
         return;
       }
+      // Ordular: Shift+rakam = orduyu seç · Ctrl/⌘+rakam = seçili birlikleri o orduya bağla
+      if (playing && /^Digit[1-9]$/.test(e.code) && (e.shiftKey || e.ctrlKey || e.metaKey) && s.player >= 0) {
+        e.preventDefault();
+        const army = Number(e.code.slice(-1));
+        if (e.shiftKey) {
+          const ids: number[] = [];
+          if (s.units) {
+            for (let i = 0; i < s.units.count; i++) {
+              const f = s.units.data[i * U.STRIDE + U.FLAGS] | 0;
+              if (f & UF.OWN && ((f >> 8) & 0xff) === army) ids.push(s.units.data[i * U.STRIDE + U.ID]);
+            }
+          }
+          useSim.setState({ selectedUnits: ids });
+        } else if (s.selectedUnits.length) {
+          void sim.command({ type: 'assignArmy', country: s.player, units: s.selectedUnits, army });
+        }
+        return;
+      }
       if (playing && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
         void sim.setSpeed(([1, 2, 4] as const)[Number(e.code.slice(-1)) - 1]);
         return;
@@ -157,11 +177,13 @@ export default function App() {
           <StatusBar />
           <MapLegend />
           <MapModeBar />
+          <ArmyBar />
           <UnitPanel />
           <RightStack />
           <Alerts />
           <ConfirmWar />
           <MultiplayerDialog />
+          <EndScreen />
           <MainMenu />
           <PauseMenu />
           <SaveDialog />

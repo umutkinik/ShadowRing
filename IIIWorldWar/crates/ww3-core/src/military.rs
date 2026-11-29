@@ -182,6 +182,29 @@ pub struct Unit {
     /// Saldırılan komşu hücre (muharebe sürüyor)
     pub engaged: Option<u32>,
     pub retreating: bool,
+    /// Bağlı olduğu ordu (0 = atanmamış / yedek)
+    pub army: u8,
+}
+
+/// Ordu duruşu: birlikleri kim yönetir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stance {
+    /// Yalnızca oyuncunun elle verdiği emirler
+    #[default]
+    Manual,
+    /// Genelkurmay cepheye sürer ve saldırır
+    Attack,
+    /// Genelkurmay yalnızca dost toprakta cephe hattını tutar
+    Defend,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Army {
+    pub owner: u16,
+    pub id: u8,
+    pub stance: Stance,
 }
 
 impl Unit {

@@ -416,6 +416,7 @@ fn handle(g: &mut Shared, id: u32, k: u8, payload: &[u8]) {
                 RpcRequest::Diplomacy { player, target } if own(player) => {
                     serde_json::to_vec(&g.sim.diplomacy(player, target))
                 }
+                RpcRequest::Objectives { player } if own(player) => serde_json::to_vec(&g.sim.objectives(player)),
                 RpcRequest::DiplomacyOverview { player } if own(player) => {
                     serde_json::to_vec(&g.sim.diplomacy_overview(player))
                 }
@@ -443,6 +444,9 @@ fn claim_country(g: &mut Shared, ci: usize, country: Option<u16>) {
         }
     }
     g.clients[ci].country = country;
+    if let Some(c) = country {
+        g.sim.on_human_joined(c);
+    }
     g.clients[ci].reset_stream();
     g.sync_lobby();
 }

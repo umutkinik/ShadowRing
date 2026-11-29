@@ -11,6 +11,7 @@
 //! Stratejik kararlar (günlük): sınır komşusuna savaş ilanı (ilişki ≤ −90, güç oranı ≥ 1.3,
 //! `ai_aggression`'a bağlı olasılık) ve iki tarafın da yorulduğu savaşlarda barış.
 
+use crate::military::Stance;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::combat::{Ctx, occupancy};
@@ -48,7 +49,7 @@ fn at_war_any(ctx: &Ctx, c: u16) -> bool {
 }
 
 /// Taktik planlama: emirleri üretir (yolları çağıran toplu A* ile çözer).
-pub fn plan(st: &GameState, ctx: &Ctx, humans: &[u16]) -> Vec<Order> {
+pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -> Stance) -> Vec<Order> {
     let nav = ctx.nav;
     let n = ctx.data.len();
     let occ = occupancy(&st.units);
@@ -68,7 +69,7 @@ pub fn plan(st: &GameState, ctx: &Ctx, humans: &[u16]) -> Vec<Order> {
     }
     let mut fronts: BTreeMap<u16, Vec<u32>> = BTreeMap::new();
     for a in 0..n as u16 {
-        if humans.contains(&a) || !at_war_any(ctx, a) {
+        if !at_war_any(ctx, a) {
             continue;
         }
         let v: BTreeSet<u32> = pairs
@@ -102,7 +103,11 @@ pub fn plan(st: &GameState, ctx: &Ctx, humans: &[u16]) -> Vec<Order> {
     let mut assigned: BTreeMap<u32, u32> = BTreeMap::new();
 
     for (i, u) in st.units.iter().enumerate() {
-        if humans.contains(&u.owner) || !u.path.is_empty() || u.engaged.is_some() {
+        if !u.path.is_empty() || u.engaged.is_some() {
+            continue;
+        }
+        let mode = stance(u);
+        if mode == Stance::Manual {
             continue;
         }
         let count = per_country.entry(u.owner).or_default();
@@ -178,6 +183,15 @@ pub fn plan(st: &GameState, ctx: &Ctx, humans: &[u16]) -> Vec<Order> {
                     .filter(|&c| nav.distance(u.cell, c) <= 30.0)
                     .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b))),
             },
+        };
+        // Savunma duruşu: düşman hücresine girme; hedefin dost tarafındaki komşu hücrede mevzilen.
+        let goal = match goal {
+            Some(g) if mode == Stance::Defend && u.kind.domain() == Domain::Land && !ctx.is_friendly_ctrl(st, me, g) => nav
+                .neighbors8(g)
+                .map(|(c, _)| c)
+                .filter(|&c| ctx.is_friendly_ctrl(st, me, c))
+                .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b))),
+            g => g,
         };
         if let Some(g) = goal {
             if g != u.cell {

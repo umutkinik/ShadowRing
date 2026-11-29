@@ -41,6 +41,8 @@ export interface SimState {
   /** Oyuncu ülkesinin ayrıntısı ve diplomasi özeti (uyarılar, üst çubuk) */
   playerDetail: import('../sim/types').CountryDetail | null;
   diploOverview: import('../sim/types').DiploOverview | null;
+  objectives: import('../sim/types').ObjectivesView | null;
+  endScreen: 'victory' | 'defeat' | null;
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -69,6 +71,8 @@ export const useSim = create<SimState>()((set) => ({
   warSummary: [],
   playerDetail: null,
   diploOverview: null,
+  objectives: null,
+  endScreen: null,
 
   applyFrame: (f) =>
     set(() => ({

@@ -61,6 +61,7 @@ pub enum RpcRequest {
     WarSummary { player: u16 },
     Diplomacy { player: u16, target: u16 },
     DiplomacyOverview { player: u16 },
+    Objectives { player: u16 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

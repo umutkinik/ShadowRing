@@ -53,6 +53,10 @@ function describeEvent(e: GameEvent): string {
       });
     case 'pactBroken':
       return tr('event.pactBroken', { a: name(e.a), b: name(e.b), x: tr(`diplo.pact.${e.kind}` as MessageKey) });
+    case 'objectiveCompleted':
+      return tr('event.objective', { x: tr(`obj.${e.kind}` as MessageKey, { b: '' }).replace(/[:：]\s*$/, '') });
+    case 'victory':
+      return tr('end.victory');
     case 'warThreat':
       return tr('event.warThreat', { a: name(e.from), b: name(e.to) });
     case 'offerReceived':
@@ -100,6 +104,9 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'justificationReady' || e.type === 'unitTrained') && e.country !== p) continue;
             if (e.type === 'peaceOffered' && e.to !== p && e.from !== p) continue;
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
+            if ((e.type === 'objectiveCompleted' || e.type === 'victory') && e.country !== p) continue;
+            if (e.type === 'victory') useSim.setState({ endScreen: 'victory' });
+            if (e.type === 'capitulated' && e.country === p) useSim.setState({ endScreen: 'defeat' });
             // Dünya haberi paktlar: yalnızca oyuncuyu ilgilendirenler bildirilir
             // (kendisi, komşuları, pakt ortakları ya da savaştığı ülkeler taraf ise).
             if (e.type === 'pactSigned' || e.type === 'pactBroken') {
@@ -172,7 +179,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
     if ((s.revision !== p.revision || s.player !== p.player || s.eventLog !== p.eventLog) && backend) {
       if (s.player < 0) {
         if (s.playerWars.length) useSim.setState({ playerWars: [] });
-        if (s.playerDetail) useSim.setState({ playerDetail: null, diploOverview: null });
+        if (s.playerDetail) useSim.setState({ playerDetail: null, diploOverview: null, objectives: null });
         return;
       }
       void backend.detail(s.player).then((d) => {
@@ -181,6 +188,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
         if (w.join() !== useSim.getState().playerWars.join()) useSim.setState({ playerWars: w });
       });
       void backend.diplomacyOverview(s.player).then((diploOverview) => useSim.setState({ diploOverview }));
+      void backend.objectives(s.player).then((objectives) => useSim.setState({ objectives }));
       void backend.warSummary(s.player).then((warSummary) => {
         if (warSummary.length || useSim.getState().warSummary.length) useSim.setState({ warSummary });
       });

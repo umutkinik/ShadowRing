@@ -16,7 +16,7 @@ use crate::combat::{self, Ctx};
 use crate::data::GameData;
 use crate::economy::{self, Trade};
 use crate::logistics;
-use crate::military::{self, Unit, UnitKind};
+use crate::military::{self, Army, Stance, Unit, UnitKind};
 use crate::nav::{Domain, NavGrid, PathRequest};
 use crate::state::*;
 use crate::war::{self, GameEvent};
@@ -77,6 +77,9 @@ pub enum Command {
     SetAutoCommand { country: u16, on: bool },
     /// Yapay zekâdan gelen teklife yanıt.
     AnswerOffer { country: u16, from: u16, accept: bool },
+    /// Birlikleri orduya bağla (`army = 0`: ordudan çıkar). Ordu yoksa oluşturulur.
+    AssignArmy { country: u16, units: Vec<u32>, army: u8 },
+    SetArmyStance { country: u16, army: u8, stance: Stance },
 }
 
 impl Command {
@@ -96,7 +99,9 @@ impl Command {
             | Command::Diplo { country, .. }
             | Command::CancelTraining { country, .. }
             | Command::SetAutoCommand { country, .. }
-            | Command::AnswerOffer { country, .. } => Some(*country),
+            | Command::AnswerOffer { country, .. }
+            | Command::AssignArmy { country, .. }
+            | Command::SetArmyStance { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
         }
     }
@@ -157,6 +162,8 @@ impl Simulation {
             },
             training: Vec::new(),
             auto_command: Vec::new(),
+            armies: Vec::new(),
+            objectives: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
         sim.deploy_initial_forces();
@@ -232,6 +239,7 @@ impl Simulation {
             experience: 0.0,
             engaged: None,
             retreating: false,
+            army: 0,
         });
         id
     }
@@ -324,6 +332,7 @@ impl Simulation {
             let humans = self.human_list();
             crate::diplomacy::ai_offers(&mut self.state, &self.data, &humans, &mut self.events);
             crate::diplomacy::ai_pacts(&mut self.state, &self.data, &humans, &mut self.events);
+            crate::objectives::daily(&mut self.state, &mut self.events);
             if let Some(nav) = self.data.nav.clone() {
                 self.military_daily(&nav);
             }
@@ -336,11 +345,23 @@ impl Simulation {
     fn military_tick(&mut self, nav: &NavGrid) {
         let data = self.data.clone();
         // Otomatik komutaya devredilen insan orduları da yapay zekâca yönetilir.
-        let humans: Vec<u16> =
-            self.human_list().into_iter().filter(|c| !self.state.auto_command.contains(c)).collect();
         if self.state.tick % ai::PLAN_INTERVAL_TICKS == 0 {
             let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
-            for o in ai::plan(&self.state, &ctx, &humans) {
+            // Yapay zekâ ülkeleri ve otomatik komutadaki oyuncular saldırır; diğer oyuncu birlikleri
+            // ordusunun duruşuna uyar (ordusuz / elle duruş → dokunulmaz).
+            let humans: Vec<u16> =
+                self.human_list().into_iter().filter(|c| !self.state.auto_command.contains(c)).collect();
+            let armies = &self.state.armies;
+            let stance = |u: &Unit| {
+                if !humans.contains(&u.owner) {
+                    Stance::Attack
+                } else if u.army == 0 {
+                    Stance::Manual
+                } else {
+                    armies.iter().find(|a| a.owner == u.owner && a.id == u.army).map(|a| a.stance).unwrap_or_default()
+                }
+            };
+            for o in ai::plan(&self.state, &ctx, &stance) {
                 let u = &self.state.units[o.unit];
                 let req = PathRequest {
                     start: u.cell,
@@ -477,6 +498,8 @@ impl Simulation {
                 | Command::CancelTraining { .. }
                 | Command::SetAutoCommand { .. }
                 | Command::AnswerOffer { .. }
+                | Command::AssignArmy { .. }
+                | Command::SetArmyStance { .. }
         ) {
             return self.apply_military(cmd);
         }
@@ -486,6 +509,7 @@ impl Simulation {
             Command::SetPlayer { country: i } => {
                 if (i as usize) < st.countries.len() {
                     st.player = Some(i);
+                    self.on_human_joined(i);
                 }
             }
             Command::ClearPlayer => st.player = None,
@@ -551,6 +575,20 @@ impl Simulation {
                 self.state.auto_command.retain(|&c| c != country);
                 if on && (country as usize) < self.data.len() {
                     self.state.auto_command.push(country);
+                }
+            }
+            Command::AssignArmy { country, units, army } => {
+                for u in self.state.units.iter_mut().filter(|u| u.owner == country && units.contains(&u.id)) {
+                    u.army = army;
+                }
+                if army != 0 && !self.state.armies.iter().any(|a| a.owner == country && a.id == army) {
+                    self.state.armies.push(Army { owner: country, id: army, stance: Stance::Manual });
+                }
+                self.prune_armies(country);
+            }
+            Command::SetArmyStance { country, army, stance } => {
+                if let Some(a) = self.state.armies.iter_mut().find(|a| a.owner == country && a.id == army) {
+                    a.stance = stance;
                 }
             }
             Command::AnswerOffer { country, from, accept } => {
@@ -645,6 +683,60 @@ impl Simulation {
             Domain::Naval => nav.ports[i].iter().copied().min_by_key(|&p| (nav.octile(p, capital), p)),
             _ => Some(capital),
         }
+    }
+
+    /// Boşalan orduları sil.
+    fn prune_armies(&mut self, country: u16) {
+        let units = &self.state.units;
+        self.state.armies.retain(|a| a.owner != country || units.iter().any(|u| u.owner == country && u.army == a.id));
+    }
+
+    /// Bir insan oyuncu ülkeyi devraldı: hedefleri kur, birlikleri ordulara ayır (ilk seferde).
+    pub fn on_human_joined(&mut self, country: u16) {
+        if country as usize >= self.data.len() {
+            return;
+        }
+        crate::objectives::init(&mut self.state, &self.data, country);
+        if self.state.armies.iter().any(|a| a.owner == country) {
+            return;
+        }
+        let Some(nav) = self.data.nav.clone() else { return };
+        // Kara birlikleri batıdan doğuya sıralanıp en çok 8 orduya bölünür; hava ve donanma ayrı.
+        let mut land: Vec<(u32, u32)> = self
+            .state
+            .units
+            .iter()
+            .filter(|u| u.owner == country && u.kind.domain() == Domain::Land)
+            .map(|u| (u.cell % nav.w, u.id))
+            .collect();
+        land.sort_unstable();
+        let size = land.len().div_ceil(8).max(10);
+        let mut next: u8 = 1;
+        let mut assign: Vec<(u32, u8)> = Vec::new();
+        for chunk in land.chunks(size) {
+            assign.extend(chunk.iter().map(|&(_, id)| (id, next)));
+            next += 1;
+        }
+        for domain in [Domain::Air, Domain::Naval] {
+            let ids: Vec<u32> =
+                self.state.units.iter().filter(|u| u.owner == country && u.kind.domain() == domain).map(|u| u.id).collect();
+            if !ids.is_empty() {
+                assign.extend(ids.into_iter().map(|id| (id, next)));
+                next += 1;
+            }
+        }
+        for (id, army) in assign {
+            if let Some(u) = self.state.units.iter_mut().find(|u| u.id == id) {
+                u.army = army;
+            }
+        }
+        for id in 1..next {
+            self.state.armies.push(Army { owner: country, id, stance: Stance::Manual });
+        }
+    }
+
+    pub fn objectives(&self, player: u16) -> Option<crate::objectives::ObjectivesView> {
+        crate::objectives::view(&self.state, player)
     }
 
     /// Diplomasi ekranı (oyuncu → hedef).
@@ -812,6 +904,7 @@ impl Simulation {
             influence: self.state.diplomacy.influence.get(i).copied().unwrap_or(0.0),
             auto_command: self.state.auto_command.contains(&(i as u16)),
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
+            armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
         })
     }
 }
@@ -878,6 +971,7 @@ pub struct CountryDetail {
     pub auto_command: bool,
     /// Kara komşuları (ülke indeksleri)
     pub neighbors: Vec<u16>,
+    pub armies: Vec<Army>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

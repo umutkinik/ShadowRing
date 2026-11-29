@@ -5,6 +5,7 @@ import { U, UNIT_KINDS } from '../sim/frame';
 import { useGame } from '../store/gameStore';
 import { useSim } from '../store/simStore';
 
+import { AssignArmyRow } from './Armies';
 import { Icon } from './Icon';
 import type { GameIconName } from './gameIcons';
 
@@ -51,7 +52,7 @@ export function UnitPanel() {
 
   return (
     <div
-      className="hud-panel pointer-events-auto absolute start-1/2 bottom-2 w-[32rem] -translate-x-1/2 p-3 rtl:translate-x-1/2"
+      className="hud-panel pointer-events-auto absolute start-1/2 bottom-[4.25rem] w-[32rem] -translate-x-1/2 p-3 rtl:translate-x-1/2"
       data-testid="unit-panel"
     >
       <div className="flex items-center justify-between">
@@ -106,6 +107,7 @@ export function UnitPanel() {
           ))}
         </div>
       )}
+      <AssignArmyRow />
       <div className="mt-1 text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">{t('units.hint')}</div>
     </div>
   );
