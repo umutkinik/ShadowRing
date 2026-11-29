@@ -17,7 +17,16 @@ const DAYS: f64 = 365.0;
 /// Stok tavanı (gün cinsinden tüketim).
 const STOCK_CAP_DAYS: f64 = 180.0;
 const STOCK_START_DAYS: f64 = 60.0;
-const INTEREST_RATE: f64 = 0.04;
+const INTEREST_RATE: f64 = 0.03;
+/// İthalatçıların tutmaya çalıştığı stratejik rezerv (gün cinsinden tüketim).
+const RESERVE_DAYS: f64 = 45.0;
+/// Kaynak ticaretinin devlet bütçesine yansıyan payı (kalanı özel sektörde kalır).
+const TRADE_STATE_SHARE: f64 = 0.2;
+/// Başlangıç bütçesi bu kadar fazla verecek şekilde kalibre edilir (GSYİH oranı / yıl).
+const TARGET_SURPLUS: f64 = 0.004;
+/// Savaşta: askeri harcama çarpanı artışı + seferberlik gideri (GSYİH oranı / yıl).
+const WAR_MILITARY_EXTRA: f64 = 0.5;
+const WAR_MOBILIZATION: f64 = 0.008;
 /// Askeri fabrika başına günlük üretim puanı.
 const MIL_POINTS_PER_FACTORY: f64 = 0.4;
 
@@ -155,8 +164,22 @@ pub fn calibrate(countries: &mut [CountryState]) {
         let k = if cons > 0.0 { prod / cons } else { 1.0 };
         for c in countries.iter_mut() {
             c.consumption[r] *= k;
-            c.stockpile[r] = c.consumption[r] * STOCK_START_DAYS;
+            // Net ihracatçılar dolu depoyla başlar (ilk günden ihraç eder), diğerleri 60 günlük stokla.
+            let days = if c.production[r] > c.consumption[r] * 1.02 { STOCK_CAP_DAYS } else { STOCK_START_DAYS };
+            c.stockpile[r] = c.consumption[r] * days;
         }
+    }
+    // Bütçe kalibrasyonu: sosyal harcama, başlangıçta küçük bir fazla verecek şekilde ayarlanır
+    // (vergi − savunma − faiz ± kaynak ticareti). Aksi halde borçlu ülkeler ilk günden batar.
+    for c in countries.iter_mut() {
+        let trade: f64 = (0..RESOURCE_COUNT)
+            .map(|r| (c.production[r] - c.consumption[r]) * Resource::ALL[r].base_price())
+            .sum::<f64>()
+            * TRADE_STATE_SHARE
+            * DAYS
+            / c.gdp.max(1.0);
+        let interest = c.debt * INTEREST_RATE / c.gdp.max(1.0);
+        c.social_rate = (c.tax_rate - c.military_budget - interest + trade - TARGET_SURPLUS).clamp(0.02, 0.5);
     }
 }
 
@@ -227,7 +250,7 @@ pub struct Trade {
 
 /// Tek ülkenin bir günlük güncellemesi. Ülkeler birbirinden bağımsızdır (paralel çalıştırılabilir);
 /// etkileşim yalnızca dünya fiyatları (`price`) üzerindendir.
-pub fn daily_update(c: &mut CountryState, price: &ResArr) -> Trade {
+pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade {
     let mut trade = Trade::default();
     let mut b = Budget::default();
 
@@ -274,19 +297,24 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr) -> Trade {
         if c.stockpile[r] > cap {
             let x = c.stockpile[r] - cap;
             trade.exports[r] = x;
-            b.exports += x * price[r];
+            b.exports += x * price[r] * TRADE_STATE_SHARE;
             c.stockpile[r] = cap;
-        } else if c.stockpile[r] < 0.0 {
-            let x = -c.stockpile[r];
+        } else if c.stockpile[r] < cons * RESERVE_DAYS {
+            // Rezervi korumak için ithalat: açığı kapat + rezervi günde en çok bir günlük tüketim kadar doldur.
+            let x = (cons * RESERVE_DAYS - c.stockpile[r]).min(cons.max(0.0)).max(-c.stockpile[r]).max(0.0);
             trade.imports[r] = x;
-            b.imports += x * price[r];
-            c.stockpile[r] = 0.0;
+            b.imports += x * price[r] * TRADE_STATE_SHARE;
+            c.stockpile[r] += x;
         }
     }
 
     // Bütçe
     b.tax_income = c.gdp * c.tax_rate / DAYS;
     b.military = c.gdp * c.military_budget / DAYS;
+    if at_war {
+        // Savaş pahalıdır: harekât giderleri + seferberlik
+        b.military += c.gdp * (c.military_budget * WAR_MILITARY_EXTRA + WAR_MOBILIZATION) / DAYS;
+    }
     b.social = c.gdp * c.social_rate / DAYS;
     b.interest = c.debt * INTEREST_RATE / DAYS;
     let balance = b.balance();
@@ -389,7 +417,7 @@ mod tests {
         let mut s = states();
         let mut market = Market { price: Resource::ALL.map(|r| r.base_price()), ..Default::default() };
         for _ in 0..365 {
-            let trades: Vec<_> = s.iter_mut().map(|c| daily_update(c, &market.price)).collect();
+            let trades: Vec<_> = s.iter_mut().map(|c| daily_update(c, &market.price, false)).collect();
             update_market(&mut market, &trades);
         }
         for c in &s {
@@ -414,7 +442,7 @@ mod tests {
         let before = s[0].civ_factories;
         s[0].construction.push(Construction { kind: FactoryKind::Civilian, days_left: 3 });
         for _ in 0..3 {
-            daily_update(&mut s[0], &price);
+            daily_update(&mut s[0], &price, false);
         }
         assert_eq!(s[0].civ_factories, before + 1.0);
         assert!(s[0].construction.is_empty());

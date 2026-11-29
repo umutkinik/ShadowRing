@@ -454,11 +454,12 @@ impl Simulation {
             }
         }
         let price = self.state.market.price;
+        let warring: Vec<bool> = (0..n).map(|i| self.at_war[i * n..(i + 1) * n].iter().any(|&b| b)).collect();
         #[cfg(feature = "parallel")]
         let trades: Vec<Trade> =
-            self.state.countries.par_iter_mut().map(|c| economy::daily_update(c, &price)).collect();
+            self.state.countries.par_iter_mut().zip(&warring).map(|(c, &w)| economy::daily_update(c, &price, w)).collect();
         #[cfg(not(feature = "parallel"))]
-        let trades: Vec<Trade> = self.state.countries.iter_mut().map(|c| economy::daily_update(c, &price)).collect();
+        let trades: Vec<Trade> = self.state.countries.iter_mut().zip(&warring).map(|(c, &w)| economy::daily_update(c, &price, w)).collect();
         economy::update_market(&mut self.state.market, &trades);
     }
 
@@ -827,7 +828,11 @@ fn autopilot(c: &mut CountryState, hostile_neighbor: bool) {
     } else if c.stability < 0.45 {
         c.tax_rate = (c.tax_rate - 0.003).max(c.base.tax_rate - 0.04).max(TAX_RANGE.0);
     }
-    let mil_target = c.base.military_budget * if hostile_neighbor { 1.25 } else { 1.0 };
+    // Hazine erirken açık veriliyorsa vergiyi kademeli artır (borç sarmalına girmeden).
+    if balance_ratio < -0.005 && c.treasury < c.gdp * 0.01 {
+        c.tax_rate = (c.tax_rate + 0.002).min(c.base.tax_rate + 0.06);
+    }
+    let mil_target = c.base.military_budget * if hostile_neighbor { 1.1 } else { 1.0 };
     c.military_budget += (mil_target - c.military_budget) * 0.1;
     if c.construction.len() < 2 && c.treasury > c.gdp * 0.04 && c.gdp > 2e10 {
         let kind = if hostile_neighbor && c.mil_factories < c.civ_factories * 0.5 {
