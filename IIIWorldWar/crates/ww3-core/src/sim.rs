@@ -86,6 +86,8 @@ pub enum Command {
     SetProductionFocus { country: u16, focus: ProductionFocus },
     /// Araştırma başlat (dal: 0 kara · 1 hava · 2 deniz · 3 sanayi · 4 füze savunması)
     StartResearch { country: u16, branch: u8 },
+    /// Bekleyen olayda seçenek (0 ya da 1)
+    ChooseEvent { country: u16, option: u8 },
     /// Barış konferansı kararı (yalnızca galip).
     PeaceTerms { country: u16, loser: u16, terms: crate::peace::Terms },
     /// Nükleer saldırı (hedef: ızgara hücresi)
@@ -116,6 +118,7 @@ impl Command {
             | Command::SetMobilization { country, .. }
             | Command::SetProductionFocus { country, .. }
             | Command::StartResearch { country, .. }
+            | Command::ChooseEvent { country, .. }
             | Command::PeaceTerms { country, .. }
             | Command::NuclearStrike { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
@@ -193,6 +196,8 @@ impl Simulation {
             retaliations: Vec::new(),
             transits: Vec::new(),
             raid_acc: Vec::new(),
+            pending_events: Vec::new(),
+            event_cooldown: Vec::new(),
             sanctions: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
@@ -583,6 +588,8 @@ impl Simulation {
         crate::escalation::apply_sanctions(&mut self.state);
         let at_war = self.at_war.clone();
         crate::research::daily(&mut self.state, &humans, &at_war, &mut self.events);
+        let data = self.data.clone();
+        crate::events::daily(&mut self.state, &data, &at_war, &humans, &mut self.events);
     }
 
     fn apply(&mut self, cmd: Command) {
@@ -604,6 +611,7 @@ impl Simulation {
                 | Command::SetMobilization { .. }
                 | Command::SetProductionFocus { .. }
                 | Command::StartResearch { .. }
+                | Command::ChooseEvent { .. }
                 | Command::PeaceTerms { .. }
                 | Command::NuclearStrike { .. }
         ) {
@@ -703,6 +711,9 @@ impl Simulation {
                         self.state.countries[i].mobilization = level;
                     }
                 }
+            }
+            Command::ChooseEvent { country, option } => {
+                crate::events::choose(&mut self.state, country, option);
             }
             Command::StartResearch { country, branch } => {
                 if let Some(c) = self.state.countries.get_mut(country as usize) {
@@ -1056,6 +1067,7 @@ impl Simulation {
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
             armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
             research: crate::research::view(c),
+            pending_event: crate::events::view(&self.state, i as u16),
             mobilization: c.mobilization,
             focus: c.focus,
             monthly_output: {
@@ -1148,6 +1160,8 @@ pub struct CountryDetail {
     pub neighbors: Vec<u16>,
     pub armies: Vec<Army>,
     pub research: crate::research::ResearchView,
+    /// Karar bekleyen olay
+    pub pending_event: Option<crate::events::EventView>,
     pub mobilization: Mobilization,
     pub focus: ProductionFocus,
     /// Aylık üretim: tank, zırhlı araç, topçu, uçak (+helikopter), SİHA, gemi, füze

@@ -128,6 +128,7 @@ export type GameEvent =
   | { type: 'victory'; country: number }
   | { type: 'peaceConference'; loser: number; victor: number }
   | { type: 'tensionLevel'; level: number }
+  | { type: 'decision'; country: number; kind: string }
   | { type: 'researchDone'; country: number; branch: number; level: number }
   | { type: 'airRaid'; by: number; target: number; cell: number; factories: number }
   | { type: 'blockade'; country: number; share: number }

@@ -13,6 +13,7 @@ import { RightStack } from './hud/RightStack';
 import { ArmyBar } from './hud/Armies';
 import { EndScreen } from './hud/Objectives';
 import { PeaceConference } from './hud/Peace';
+import { DecisionModal } from './hud/Decision';
 import { BlastFlash, NuclearUi } from './hud/Nuclear';
 import { ResearchPanel } from './hud/Research';
 import { MultiplayerDialog } from './hud/Multiplayer';
@@ -191,6 +192,7 @@ export default function App() {
           <ResearchPanel />
           <NuclearUi />
           <BlastFlash />
+          <DecisionModal />
           <PeaceConference />
           <EndScreen />
           <MainMenu />

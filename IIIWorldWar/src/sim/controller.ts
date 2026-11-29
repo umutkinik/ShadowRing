@@ -85,6 +85,8 @@ function describeEvent(e: GameEvent): string {
       return tr(`order.fail.${e.reason}` as MessageKey);
     case 'researchDone':
       return tr('event.research', { x: tr(`tech.${TECH_BRANCHES[e.branch] ?? 'land'}` as MessageKey), n: e.level });
+    case 'decision':
+      return tr(`evt.${e.kind}.title` as MessageKey);
     case 'tensionLevel':
       return tr(`tension.reached.${Math.min(3, Math.max(1, e.level))}` as MessageKey);
     case 'sanctionImposed':
@@ -151,6 +153,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               audio.play(e.intercepted ? 'alert' : 'nuke');
             }
             if (e.type === 'researchDone' && e.country !== p) continue;
+            if (e.type === 'decision') continue; // karar ekranı kendisi açılır
             // Hava / deniz harekâtı: yalnızca oyuncuyu ilgilendirenler
             if (e.type === 'airRaid' && e.by !== p && e.target !== p) continue;
             if (e.type === 'blockade' && e.country !== p && !s.playerWars.includes(e.country)) continue;

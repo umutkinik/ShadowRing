@@ -25,6 +25,7 @@ export type SimCommand =
   | { type: 'setMobilization'; country: number; level: Mobilization }
   | { type: 'setProductionFocus'; country: number; focus: ProductionFocus }
   | { type: 'startResearch'; country: number; branch: number }
+  | { type: 'chooseEvent'; country: number; option: number }
   | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind }
   | { type: 'nuclearStrike'; country: number; cell: number };
 
@@ -213,6 +214,7 @@ export interface CountryDetail {
   blockade: number;
   inTransit: number;
   research: ResearchView;
+  pendingEvent: { kind: string; other: number | null; daysLeft: number } | null;
   mobilization: Mobilization;
   focus: ProductionFocus;
   /** Aylık: tank, zırhlı araç, topçu, uçak, SİHA, gemi, füze */

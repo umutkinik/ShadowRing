@@ -328,6 +328,10 @@ pub struct GameState {
     pub transits: Vec<crate::airnaval::Transit>,
     /// Bombardıman birikimi: (saldıran, hedef, yıkılan fabrika)
     pub raid_acc: Vec<(u16, u16, f32)>,
+    // ---- Kararlı olaylar ----
+    pub pending_events: Vec<crate::events::PendingEvent>,
+    /// Ülke başına: bu tick'ten önce yeni olay yok
+    pub event_cooldown: Vec<u32>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.
