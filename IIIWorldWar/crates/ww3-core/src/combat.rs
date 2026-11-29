@@ -118,7 +118,7 @@ pub fn movement(st: &mut GameState, ctx: &Ctx, captured: &mut Vec<(u32, u16)>) {
                 speed /= crate::nav::RIVER_MOVE_COST; // nehir geçişi
             }
             if !ctx.is_friendly_ctrl(st, owner, next) {
-                speed *= 0.4; // çatışmalı ilerleme: mayın, direniş, köprü yıkımı
+                speed *= 0.3; // çatışmalı ilerleme: mayın, direniş, köprü yıkımı
             }
             speed *= 0.5 + 0.5 * u.org;
         }
@@ -259,6 +259,8 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             * nav.terrain_at(target).defense()
             * if nav.has_river(target) { crate::nav::RIVER_DEFENSE } else { 1.0 }
             * if ctx.data.city_at.contains_key(&target) { 1.2 } else { 1.0 } // şehir savunması
+            // Vatan savunması: kendi toprağında savunan daha dirençlidir (arazi bilgisi, halk desteği)
+            * if nav.home[target as usize] == d_owner + 1 { 1.25 } else { 1.0 }
             * capital_bonus
             + air(d_owner);
         let r = atk / (atk + def).max(1e-3);

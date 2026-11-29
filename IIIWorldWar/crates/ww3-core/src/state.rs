@@ -172,6 +172,94 @@ pub struct CountryState {
     pub capitulated: bool,
     /// Toplam asker kaybı (kişi)
     pub casualties: f64,
+    /// Savaş ekonomisi: seferberlik düzeyi ve üretim önceliği
+    pub mobilization: Mobilization,
+    pub focus: ProductionFocus,
+}
+
+/// Seferberlik düzeyi: askeri üretimi ve insan gücünü artırır, ekonomiye ve istikrara mal olur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mobilization {
+    #[default]
+    Peace,
+    Partial,
+    Total,
+}
+
+impl Mobilization {
+    /// Askeri fabrika üretim çarpanı
+    pub const fn output(self) -> f64 {
+        match self {
+            Mobilization::Peace => 1.0,
+            Mobilization::Partial => 1.6,
+            Mobilization::Total => 2.6,
+        }
+    }
+    /// Askere alınabilir nüfus oranı
+    pub const fn manpower_share(self) -> f64 {
+        match self {
+            Mobilization::Peace => 0.012,
+            Mobilization::Partial => 0.02,
+            Mobilization::Total => 0.035,
+        }
+    }
+    /// Yıllık büyüme kaybı
+    pub const fn growth_cost(self) -> f64 {
+        match self {
+            Mobilization::Peace => 0.0,
+            Mobilization::Partial => 0.012,
+            Mobilization::Total => 0.035,
+        }
+    }
+    /// İstikrar hedefindeki düşüş
+    pub const fn stability_cost(self) -> f64 {
+        match self {
+            Mobilization::Peace => 0.0,
+            Mobilization::Partial => 0.03,
+            Mobilization::Total => 0.09,
+        }
+    }
+    /// Savunma harcamasındaki artış oranı
+    pub const fn spending(self) -> f64 {
+        match self {
+            Mobilization::Peace => 0.0,
+            Mobilization::Partial => 0.3,
+            Mobilization::Total => 0.8,
+        }
+    }
+    /// Sivil fabrikaların askeri üretime katkı oranı
+    pub const fn civ_conversion(self) -> f64 {
+        match self {
+            Mobilization::Total => 0.2,
+            _ => 0.0,
+        }
+    }
+}
+
+/// Askeri üretim önceliği: fabrika emeğinin kara / hava / deniz / stratejik hatlara dağılımı.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProductionFocus {
+    #[default]
+    Balanced,
+    Land,
+    Air,
+    Naval,
+    Strategic,
+}
+
+impl ProductionFocus {
+    /// (kara, hava, deniz, stratejik)
+    pub const fn weights(self) -> [f64; 4] {
+        match self {
+            ProductionFocus::Balanced => [0.45, 0.32, 0.15, 0.08],
+            ProductionFocus::Land => [0.75, 0.15, 0.05, 0.05],
+            ProductionFocus::Air => [0.2, 0.65, 0.1, 0.05],
+            ProductionFocus::Naval => [0.2, 0.15, 0.6, 0.05],
+            ProductionFocus::Strategic => [0.25, 0.2, 0.1, 0.45],
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

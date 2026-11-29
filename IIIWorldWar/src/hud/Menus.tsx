@@ -250,9 +250,8 @@ export function Toast() {
   if (!toastState || !visible) return null;
   return (
     <div
-      className={`hud-panel pointer-events-none absolute start-1/2 bottom-24 z-50 -translate-x-1/2 px-5 py-2 font-mono text-sm rtl:translate-x-1/2 ${
-        toastState.kind === 'error' ? 'text-alert-500' : 'text-radar-400'
-      }`}
+      className="hud-chip pointer-events-none absolute start-1/2 bottom-32 z-50 max-w-[60vw] -translate-x-1/2 !px-5 !py-2 text-[calc(0.95rem*var(--text-scale,1))] rtl:translate-x-1/2"
+      data-tone={toastState.kind === 'error' ? 'warn' : 'info'}
       data-testid="toast"
     >
       {toastState.text}

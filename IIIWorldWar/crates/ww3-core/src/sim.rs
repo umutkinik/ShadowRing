@@ -81,6 +81,9 @@ pub enum Command {
     AssignArmy { country: u16, units: Vec<u32>, army: u8 },
     SetArmyStance { country: u16, army: u8, stance: Stance },
     SetAirMission { country: u16, army: u8, mission: crate::military::AirMission },
+    /// Seferberlik düzeyi (tam seferberlik yalnızca savaşta)
+    SetMobilization { country: u16, level: Mobilization },
+    SetProductionFocus { country: u16, focus: ProductionFocus },
     /// Barış konferansı kararı (yalnızca galip).
     PeaceTerms { country: u16, loser: u16, terms: crate::peace::Terms },
     /// Nükleer saldırı (hedef: ızgara hücresi)
@@ -108,6 +111,8 @@ impl Command {
             | Command::AssignArmy { country, .. }
             | Command::SetArmyStance { country, .. }
             | Command::SetAirMission { country, .. }
+            | Command::SetMobilization { country, .. }
+            | Command::SetProductionFocus { country, .. }
             | Command::PeaceTerms { country, .. }
             | Command::NuclearStrike { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
@@ -546,6 +551,26 @@ impl Simulation {
         }
         let price = self.state.market.price;
         let warring: Vec<bool> = (0..n).map(|i| self.at_war[i * n..(i + 1) * n].iter().any(|&b| b)).collect();
+        // Seferberlik: yapay zekâ savaşta kısmi, toprak kaybederken ya da dünya savaşında tam
+        // seferberliğe geçer; barışta geri döner. Oyuncunun tam seferberliği barışta kısmiye iner.
+        let world_war = crate::escalation::level(self.state.tension) >= 3;
+        for i in 0..n {
+            let human = humans.contains(&(i as u16));
+            let c = &self.state.countries[i];
+            let level = if human {
+                if c.mobilization == Mobilization::Total && !warring[i] { Mobilization::Partial } else { c.mobilization }
+            } else if !warring[i] {
+                Mobilization::Peace
+            } else {
+                let losing = self.data.nav.as_ref().is_some_and(|nav| {
+                    let cells = &nav.country_cells[i];
+                    let lost = cells.iter().filter(|&&x| self.state.controller[x as usize] != i as u16 + 1).count();
+                    lost * 10 > cells.len()
+                });
+                if losing || world_war { Mobilization::Total } else { Mobilization::Partial }
+            };
+            self.state.countries[i].mobilization = level;
+        }
         #[cfg(feature = "parallel")]
         let trades: Vec<Trade> =
             self.state.countries.par_iter_mut().zip(&warring).map(|(c, &w)| economy::daily_update(c, &price, w)).collect();
@@ -571,6 +596,8 @@ impl Simulation {
                 | Command::AssignArmy { .. }
                 | Command::SetArmyStance { .. }
                 | Command::SetAirMission { .. }
+                | Command::SetMobilization { .. }
+                | Command::SetProductionFocus { .. }
                 | Command::PeaceTerms { .. }
                 | Command::NuclearStrike { .. }
         ) {
@@ -659,6 +686,22 @@ impl Simulation {
                     self.state.armies.push(Army { owner: country, id: army, stance: Stance::Manual, mission: Default::default() });
                 }
                 self.prune_armies(country);
+            }
+            Command::SetMobilization { country, level } => {
+                let n = self.data.len();
+                let i = country as usize;
+                if i < n {
+                    let warring = self.at_war[i * n..(i + 1) * n].iter().any(|&b| b);
+                    // Tam seferberlik ancak savaşta ilan edilebilir
+                    if level != Mobilization::Total || warring {
+                        self.state.countries[i].mobilization = level;
+                    }
+                }
+            }
+            Command::SetProductionFocus { country, focus } => {
+                if let Some(c) = self.state.countries.get_mut(country as usize) {
+                    c.focus = focus;
+                }
             }
             Command::SetAirMission { country, army, mission } => {
                 if let Some(a) = self.state.armies.iter_mut().find(|a| a.owner == country && a.id == army) {
@@ -1001,6 +1044,21 @@ impl Simulation {
             auto_command: self.state.auto_command.contains(&(i as u16)),
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
             armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
+            mobilization: c.mobilization,
+            focus: c.focus,
+            monthly_output: {
+                let o = economy::military_output(c);
+                [
+                    o.tanks,
+                    o.afv,
+                    o.artillery,
+                    o.fighters + o.attack_helicopters,
+                    o.drones,
+                    o.frigates + o.submarines + o.destroyers,
+                    o.ballistic_missiles + o.hypersonic,
+                ]
+                .map(|v| v * 30.0)
+            },
             blockade: self.blockade.get(i).copied().unwrap_or(0.0),
             in_transit: self.state.transits.iter().filter(|t| t.unit.owner as usize == i).count() as u32,
             nuked: self.state.nuked.iter().map(|x| x.0).collect(),
@@ -1077,6 +1135,10 @@ pub struct CountryDetail {
     /// Kara komşuları (ülke indeksleri)
     pub neighbors: Vec<u16>,
     pub armies: Vec<Army>,
+    pub mobilization: Mobilization,
+    pub focus: ProductionFocus,
+    /// Aylık üretim: tank, zırhlı araç, topçu, uçak (+helikopter), SİHA, gemi, füze
+    pub monthly_output: [f64; 7],
     /// Abluka oranı (0..1) ve denizde nakledilen birlik sayısı
     pub blockade: f32,
     pub in_transit: u32,

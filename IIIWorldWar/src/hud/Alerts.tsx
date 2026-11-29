@@ -109,7 +109,6 @@ export function Alerts() {
   }
   if (!alerts.length) return null;
 
-  const toneCls = { info: 'text-khaki', warn: 'text-alert-500', good: 'text-radar-400' } as const;
   return (
     <div
       className="pointer-events-auto absolute start-1/2 top-16 flex max-w-[calc(100vw-48rem)] -translate-x-1/2 flex-wrap justify-center gap-1.5 rtl:translate-x-1/2"
@@ -118,7 +117,8 @@ export function Alerts() {
       {alerts.map((a) => (
         <button
           key={a.id}
-          className={`hud-panel flex items-center gap-1.5 px-2.5 py-1 text-[calc(0.78rem*var(--text-scale,1))] font-semibold hover:brightness-125 ${toneCls[a.tone]}`}
+          className="hud-chip text-[calc(0.82rem*var(--text-scale,1))]"
+          data-tone={a.tone}
           data-alert={a.id}
           onClick={a.act}
         >

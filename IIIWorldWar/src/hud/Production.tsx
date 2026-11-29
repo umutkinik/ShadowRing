@@ -3,7 +3,8 @@
 import { formatCompact, formatNumber, useLang, useT, type MessageKey } from '../i18n';
 import { sim } from '../sim/controller';
 import { UNIT_KINDS } from '../sim/frame';
-import type { CountryDetail, UnitCard } from '../sim/types';
+import type { CountryDetail, Mobilization, ProductionFocus, UnitCard } from '../sim/types';
+import type { GameIconName } from './gameIcons';
 
 import { Icon } from './Icon';
 import { KIND_ICON } from './MilitaryHud';
@@ -78,11 +79,78 @@ function Card({ card, manpower, queueFull, index }: { card: UnitCard; manpower: 
   );
 }
 
+const LEVELS: Mobilization[] = ['peace', 'partial', 'total'];
+const FOCI: ProductionFocus[] = ['balanced', 'land', 'air', 'naval', 'strategic'];
+const FOCUS_ICON: Record<ProductionFocus, GameIconName> = {
+  balanced: 'scales',
+  land: 'tank',
+  air: 'jet-fighter',
+  naval: 'battleship',
+  strategic: 'nuclear',
+};
+const OUTPUT_KEYS = ['tanks', 'afv', 'artillery', 'fighters', 'drones', 'ships', 'missiles'] as const;
+
+/** Savaş ekonomisi: seferberlik düzeyi, üretim önceliği ve aylık üretim. */
+function WarEconomy({ index, detail, atWar }: { index: number; detail: CountryDetail; atWar: boolean }) {
+  const t = useT();
+  const lang = useLang();
+  return (
+    <>
+      <div className="hud-ribbon -mx-3 mt-3 mb-1.5 px-3 py-0.5 text-xs font-bold tracking-wide text-brass-300 uppercase">
+        {t('weco.title')}
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {LEVELS.map((l) => (
+          <button
+            key={l}
+            className="hud-btn !px-1 !py-1 text-[calc(0.74rem*var(--text-scale,1))]"
+            data-active={detail.mobilization === l}
+            data-testid={`mobilize-${l}`}
+            disabled={l === 'total' && !atWar}
+            title={l === 'total' && !atWar ? t('weco.totalNeedsWar') : undefined}
+            onClick={() => sim.command({ type: 'setMobilization', country: index, level: l })}
+          >
+            {t(`weco.level.${l}` as MessageKey)}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-[calc(0.72rem*var(--text-scale,1))] leading-snug text-olive-400">
+        {t(`weco.effect.${detail.mobilization}` as MessageKey)}
+      </p>
+      <div className="mt-2 text-[calc(0.72rem*var(--text-scale,1))] font-bold tracking-wide text-olive-400 uppercase">{t('weco.focus')}</div>
+      <div className="mt-1 grid grid-cols-5 gap-1">
+        {FOCI.map((f) => (
+          <button
+            key={f}
+            className="hud-btn flex flex-col items-center !px-0.5 !py-1 text-[calc(0.62rem*var(--text-scale,1))]"
+            data-active={detail.focus === f}
+            data-testid={`focus-${f}`}
+            onClick={() => sim.command({ type: 'setProductionFocus', country: index, focus: f })}
+          >
+            <Icon name={FOCUS_ICON[f]} className="h-5 w-5 text-brass-300" />
+            {t(`weco.focus.${f}` as MessageKey)}
+          </button>
+        ))}
+      </div>
+      <div className="hud-well mt-1.5 grid grid-cols-2 gap-x-3 px-2 py-1 text-[calc(0.72rem*var(--text-scale,1))]" data-testid="monthly-output">
+        <div className="col-span-2 pb-0.5 text-olive-400">{t('weco.monthly')}</div>
+        {OUTPUT_KEYS.map((k, i) => (
+          <div key={k} className="flex justify-between">
+            <span className="text-olive-400">{t(`weco.out.${k}` as MessageKey)}</span>
+            <span className="font-mono text-ink-100">+{formatNumber(detail.monthlyOutput[i] ?? 0, lang, detail.monthlyOutput[i] < 10 ? 1 : 0)}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function ProductionSection({ index, detail, manpower }: { index: number; detail: CountryDetail; manpower: number }) {
   const t = useT();
   const queueFull = detail.training.length >= detail.trainingSlots;
   return (
     <>
+      <WarEconomy index={index} detail={detail} atWar={detail.atWarWith.length > 0} />
       <div className="hud-ribbon -mx-3 mt-3 mb-1.5 flex justify-between px-3 py-0.5 text-xs font-bold tracking-wide text-brass-300 uppercase">
         <span>{t('prod.queue')}</span>
         <span className="font-mono">

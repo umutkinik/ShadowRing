@@ -28,7 +28,7 @@ const TARGET_SURPLUS: f64 = 0.004;
 const WAR_MILITARY_EXTRA: f64 = 0.5;
 const WAR_MOBILIZATION: f64 = 0.008;
 /// Askeri fabrika başına günlük üretim puanı.
-const MIL_POINTS_PER_FACTORY: f64 = 0.4;
+const MIL_POINTS_PER_FACTORY: f64 = 3.0;
 
 fn opt_pct(v: Option<f64>) -> Option<f64> {
     v.map(|x| x / 100.0)
@@ -132,6 +132,8 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
         },
         capitulated: false,
         casualties: 0.0,
+        mobilization: Mobilization::default(),
+        focus: ProductionFocus::default(),
     }
 }
 
@@ -183,60 +185,72 @@ pub fn calibrate(countries: &mut [CountryState]) {
     }
 }
 
-/// Üretim ağırlıkları ve maliyetleri (puan / birim).
-struct Line {
-    weight_land: f64,
-    weight_air: f64,
-    weight_naval: f64,
-    weight_strategic: f64,
-}
-
-const LINE: Line = Line { weight_land: 0.45, weight_air: 0.32, weight_naval: 0.15, weight_strategic: 0.08 };
-
-fn produce_military(c: &mut CountryState) {
+/// Günlük askeri üretim (teçhizat adedi): seferberlik düzeyi ve üretim önceliğine göre.
+pub fn military_output(c: &CountryState) -> Equipment {
+    let mut out = Equipment::default();
     let budget_ratio = if c.base.military_budget > 0.0 {
         (c.military_budget / c.base.military_budget).clamp(0.2, 3.0)
     } else {
         c.military_budget * 50.0
     };
-    let pts = c.mil_factories * MIL_POINTS_PER_FACTORY * budget_ratio;
+    let factories = c.mil_factories + c.civ_factories * c.mobilization.civ_conversion();
+    let pts = factories * MIL_POINTS_PER_FACTORY * budget_ratio * c.mobilization.output();
     if pts <= 0.0 {
-        return;
+        return out;
     }
-    let eq = &mut c.equipment;
-    let naval = if c.coastal { LINE.weight_naval } else { 0.0 };
-    let strategic = if eq.ballistic_missiles > 0.0 { LINE.weight_strategic } else { 0.0 };
-    let total = LINE.weight_land + LINE.weight_air + naval + strategic;
-    let land = pts * LINE.weight_land / total;
-    let air = pts * LINE.weight_air / total;
+    let eq = &c.equipment;
+    let [w_land, w_air, w_naval, w_strat] = c.focus.weights();
+    let naval = if c.coastal { w_naval } else { 0.0 };
+    let strategic = if eq.ballistic_missiles > 0.0 { w_strat } else { 0.0 };
+    let total = w_land + w_air + naval + strategic;
+    let land = pts * w_land / total;
+    let air = pts * w_air / total;
     let sea = pts * naval / total;
     let strat = pts * strategic / total;
 
-    eq.tanks += land * 0.35 / 20.0;
-    eq.afv += land * 0.35 / 6.0;
-    eq.artillery += land * 0.30 / 10.0;
-    eq.fighters += air * 0.45 / 100.0;
-    eq.attack_helicopters += air * 0.15 / 50.0;
-    eq.drones += air * 0.25 / 8.0;
-    eq.air_defense += air * 0.15 / 150.0;
+    out.tanks = land * 0.35 / 20.0;
+    out.afv = land * 0.35 / 6.0;
+    out.artillery = land * 0.30 / 10.0;
+    out.fighters = air * 0.45 / 100.0;
+    out.attack_helicopters = air * 0.15 / 50.0;
+    out.drones = air * 0.25 / 8.0;
+    out.air_defense = air * 0.15 / 150.0;
     if sea > 0.0 {
-        eq.frigates += sea * 0.45 / 4000.0;
-        eq.submarines += sea * 0.30 / 6000.0;
+        out.frigates = sea * 0.45 / 4000.0;
+        out.submarines = sea * 0.30 / 6000.0;
         // Yalnızca hâlihazırda muhrip/uçak gemisi işletebilen donanmalar bunları üretir.
         if eq.destroyers > 0.0 {
-            eq.destroyers += sea * 0.25 / 8000.0;
+            out.destroyers = sea * 0.25 / 8000.0;
         } else {
-            eq.frigates += sea * 0.25 / 4000.0;
+            out.frigates += sea * 0.25 / 4000.0;
         }
     }
     if strat > 0.0 {
-        eq.ballistic_missiles += strat * 0.7 / 120.0;
+        out.ballistic_missiles = strat * 0.7 / 120.0;
         if eq.hypersonic > 0.0 {
-            eq.hypersonic += strat * 0.3 / 800.0;
+            out.hypersonic = strat * 0.3 / 800.0;
         } else {
-            eq.ballistic_missiles += strat * 0.3 / 120.0;
+            out.ballistic_missiles += strat * 0.3 / 120.0;
         }
     }
+    out
+}
+
+fn produce_military(c: &mut CountryState) {
+    let o = military_output(c);
+    let eq = &mut c.equipment;
+    eq.tanks += o.tanks;
+    eq.afv += o.afv;
+    eq.artillery += o.artillery;
+    eq.fighters += o.fighters;
+    eq.attack_helicopters += o.attack_helicopters;
+    eq.drones += o.drones;
+    eq.air_defense += o.air_defense;
+    eq.frigates += o.frigates;
+    eq.submarines += o.submarines;
+    eq.destroyers += o.destroyers;
+    eq.ballistic_missiles += o.ballistic_missiles;
+    eq.hypersonic += o.hypersonic;
 }
 
 /// Günlük ticaret hacmi (küresel piyasa için).
@@ -256,7 +270,7 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
 
     // Nüfus ve insan gücü
     c.population *= 1.0 + c.population_growth / DAYS;
-    let manpower_cap = c.population * 0.012;
+    let manpower_cap = c.population * c.mobilization.manpower_share();
     c.manpower += (manpower_cap - c.manpower) / 30.0;
 
     // İnşaat (maliyet süreye yayılır)
@@ -310,7 +324,7 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
 
     // Bütçe
     b.tax_income = c.gdp * c.tax_rate / DAYS;
-    b.military = c.gdp * c.military_budget / DAYS;
+    b.military = c.gdp * c.military_budget * (1.0 + c.mobilization.spending()) / DAYS;
     if at_war {
         // Savaş pahalıdır: harekât giderleri + seferberlik
         b.military += c.gdp * (c.military_budget * WAR_MILITARY_EXTRA + WAR_MOBILIZATION) / DAYS;
@@ -339,6 +353,7 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
     // İstikrar
     let target = 0.75 - (c.tax_rate - c.base.tax_rate) * 1.5 - (c.inflation - 0.08).max(0.0) * 0.8
         - c.war_weariness * 0.6
+        - c.mobilization.stability_cost()
         + if c.growth > 0.0 { 0.02 } else { -0.05 };
     c.stability = (c.stability + (target.clamp(0.0, 1.0) - c.stability) / 60.0).clamp(0.0, 1.0);
 
@@ -351,6 +366,7 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
     // Yüksek enflasyon büyümeyi düşürür ama sınırlı (gerçekte %30+ enflasyonla büyüyen ekonomiler var).
     c.growth = c.base.growth - ((c.inflation - 0.06).max(0.0) * 0.08).min(0.04) - (0.6 - c.stability).max(0.0) * 0.05
         - c.war_weariness * 0.05
+        - c.mobilization.growth_cost()
         - (c.tax_rate - c.base.tax_rate) * 0.3
         + factory_bonus;
     c.gdp *= 1.0 + c.growth / DAYS;

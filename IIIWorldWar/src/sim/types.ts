@@ -22,6 +22,8 @@ export type SimCommand =
   | { type: 'assignArmy'; country: number; units: number[]; army: number }
   | { type: 'setArmyStance'; country: number; army: number; stance: Stance }
   | { type: 'setAirMission'; country: number; army: number; mission: AirMission }
+  | { type: 'setMobilization'; country: number; level: Mobilization }
+  | { type: 'setProductionFocus'; country: number; focus: ProductionFocus }
   | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind }
   | { type: 'nuclearStrike'; country: number; cell: number };
 
@@ -51,6 +53,8 @@ export interface ConferenceView {
 
 export type Stance = 'manual' | 'attack' | 'defend';
 export type AirMission = 'support' | 'superiority' | 'strategic';
+export type Mobilization = 'peace' | 'partial' | 'total';
+export type ProductionFocus = 'balanced' | 'land' | 'air' | 'naval' | 'strategic';
 
 export interface ObjectiveView {
   kind: string;
@@ -198,6 +202,10 @@ export interface CountryDetail {
   armies: { owner: number; id: number; stance: Stance; mission: AirMission }[];
   blockade: number;
   inTransit: number;
+  mobilization: Mobilization;
+  focus: ProductionFocus;
+  /** Aylık: tank, zırhlı araç, topçu, uçak, SİHA, gemi, füze */
+  monthlyOutput: number[];
   nuked: number[];
   nuclearArmed: boolean;
   sanctioners: number[];

@@ -248,9 +248,9 @@ pub fn check_capitulation(st: &mut GameState, data: &GameData, nav: &NavGrid, ev
         if c.capitulated || total < 4 || !st.wars.iter().any(|w| w.involves(i as u16)) {
             continue;
         }
-        // Teslimiyet: toprağın %75'i YA DA şehir zafer puanının %60'ı (ve toprağın en az üçte biri) düşünce.
+        // Teslimiyet: toprağın %75'i YA DA şehir zafer puanının %70'i (ve toprağın en az %40'ı) düşünce.
         let vp_total = data.country_vp.get(i).copied().unwrap_or(0);
-        let cities_fallen = vp_total > 0 && lost_vp[i] * 5 >= vp_total * 3 && occupied[i] * 3 >= total;
+        let cities_fallen = vp_total > 0 && lost_vp[i] * 10 >= vp_total * 7 && occupied[i] * 5 >= total * 2;
         if occupied[i] * 4 >= total * 3 || cities_fallen {
             st.countries[i].capitulated = true;
             let me = i as u16;
