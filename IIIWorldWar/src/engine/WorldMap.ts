@@ -1,0 +1,193 @@
+// Dünya haritası: yükseklik haritasıyla kabartılmış ızgara + ID/palet tabanlı shader.
+
+import * as THREE from 'three';
+import type { CountryMeta, IdRaster, Quality } from '../ipc/types';
+import type { HeightField } from './assets';
+import { METERS_TO_UNITS, WORLD_HEIGHT, WORLD_WIDTH, decodeHeight } from './geo';
+import { buildPalette, politicalColor, regionColor } from './palette';
+import commonGlsl from './shaders/terrain_common.glsl?raw';
+import fragGlsl from './shaders/terrain.frag.glsl?raw';
+import vertGlsl from './shaders/terrain.vert.glsl?raw';
+import type { MapMode } from '../store/gameStore';
+
+const SEGMENTS: Record<Quality, [number, number]> = {
+  low: [720, 360],
+  medium: [1080, 540],
+  high: [1600, 800],
+  ultra: [2400, 1200],
+};
+
+const withIncludes = (src: string) => src.replace('#include "terrain_common"', commonGlsl);
+
+export class WorldMap {
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  readonly material: THREE.ShaderMaterial;
+  private readonly idTex: THREE.DataTexture;
+  private readonly heightTex: THREE.DataTexture;
+  private readonly paletteTex: THREE.DataTexture;
+  private quality: Quality | null = null;
+  private exaggeration = 1;
+
+  constructor(
+    private readonly raster: IdRaster,
+    private readonly heights: HeightField,
+    normalTex: THREE.Texture,
+    private readonly countries: CountryMeta[],
+    maxAnisotropy: number,
+  ) {
+    this.idTex = new THREE.DataTexture(
+      raster.ids,
+      raster.width,
+      raster.height,
+      THREE.RedIntegerFormat,
+      THREE.UnsignedShortType,
+    );
+    this.idTex.internalFormat = 'R16UI';
+    this.idTex.magFilter = this.idTex.minFilter = THREE.NearestFilter;
+    this.idTex.generateMipmaps = false;
+    this.idTex.needsUpdate = true;
+
+    this.heightTex = new THREE.DataTexture(
+      heights.data,
+      heights.width,
+      heights.height,
+      THREE.RedFormat,
+      THREE.UnsignedByteType,
+    );
+    this.heightTex.wrapS = THREE.RepeatWrapping;
+    this.heightTex.magFilter = THREE.LinearFilter;
+    this.heightTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.heightTex.generateMipmaps = true;
+    this.heightTex.unpackAlignment = 1;
+    this.heightTex.needsUpdate = true;
+
+    normalTex.flipY = false;
+    normalTex.colorSpace = THREE.NoColorSpace;
+    normalTex.wrapS = THREE.RepeatWrapping;
+    normalTex.anisotropy = maxAnisotropy;
+    normalTex.needsUpdate = true;
+
+    this.paletteTex = new THREE.DataTexture(
+      buildPalette(countries, politicalColor),
+      countries.length + 1,
+      1,
+      THREE.RGBAFormat,
+      THREE.UnsignedByteType,
+    );
+    this.paletteTex.magFilter = this.paletteTex.minFilter = THREE.NearestFilter;
+    this.paletteTex.needsUpdate = true;
+
+    this.material = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: withIncludes(vertGlsl),
+      fragmentShader: withIncludes(fragGlsl),
+      uniforms: {
+        uHeight: { value: this.heightTex },
+        uNormal: { value: normalTex },
+        uIds: { value: this.idTex },
+        uPalette: { value: this.paletteTex },
+        uIdSize: { value: new THREE.Vector2(raster.width, raster.height) },
+        uHeightScale: { value: METERS_TO_UNITS },
+        uMapMode: { value: 0 },
+        uHovered: { value: 0 },
+        uSelected: { value: 0 },
+        uTime: { value: 0 },
+        uSunDir: { value: new THREE.Vector3(-0.45, 0.75, -0.5).normalize() },
+        uBorderWidth: { value: 1.6 },
+        uReliefStrength: { value: 1.0 },
+        uPaletteMix: { value: 0.72 },
+      },
+    });
+
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.material);
+    this.mesh.frustumCulled = false;
+    this.setQuality('high');
+  }
+
+  setQuality(q: Quality) {
+    if (q === this.quality) return;
+    this.quality = q;
+    const [sx, sy] = SEGMENTS[q];
+    const geo = new THREE.PlaneGeometry(WORLD_WIDTH, WORLD_HEIGHT, sx, sy);
+    geo.rotateX(-Math.PI / 2); // XZ düzlemi, +Y yukarı; uv.y = 1 kuzey (−Z)
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geo;
+  }
+
+  setExaggeration(e: number) {
+    this.exaggeration = e;
+    this.material.uniforms.uHeightScale.value = METERS_TO_UNITS * e;
+  }
+
+  setMapMode(mode: MapMode) {
+    const u = this.material.uniforms;
+    if (mode === 'terrain') {
+      u.uMapMode.value = 1;
+      return;
+    }
+    u.uMapMode.value = 0;
+    this.paletteTex.image.data = buildPalette(
+      this.countries,
+      mode === 'region' ? regionColor : politicalColor,
+    );
+    u.uPaletteMix.value = mode === 'region' ? 0.8 : 0.72;
+    this.paletteTex.needsUpdate = true;
+  }
+
+  setHovered(id: number) {
+    this.material.uniforms.uHovered.value = id;
+  }
+
+  setSelected(id: number) {
+    this.material.uniforms.uSelected.value = id;
+  }
+
+  tick(time: number) {
+    this.material.uniforms.uTime.value = time;
+  }
+
+  /** Verilen dünya noktasındaki arazi yüksekliği (dünya birimi, deniz = 0). */
+  heightAt(x: number, z: number): number {
+    const { width, height, data } = this.heights;
+    const u = (((x + 180) / 360) % 1 + 1) % 1;
+    const v = Math.min(Math.max((z + 90) / 180, 0), 0.999999);
+    const h = decodeHeight(data[Math.floor(v * height) * width + Math.floor(u * width)]);
+    return Math.max(h, 0) * METERS_TO_UNITS * this.exaggeration;
+  }
+
+  /** Verilen dünya noktasındaki ülke ID'si (0 = deniz). */
+  idAt(x: number, z: number): number {
+    const { width, height, ids } = this.raster;
+    if (x < -180 || x > 180 || z < -90 || z > 90) return 0;
+    const px = Math.min(Math.floor(((x + 180) / 360) * width), width - 1);
+    const py = Math.min(Math.floor(((z + 90) / 180) * height), height - 1);
+    return ids[py * width + px];
+  }
+
+  /**
+   * Işını kabartılmış araziyle kesiştirir: önce y=0 düzlemi, ardından yükseklik
+   * örneklenerek birkaç sabit-nokta iterasyonu (strateji haritası için yeterince kesin).
+   */
+  intersect(ray: THREE.Ray, out: THREE.Vector3): THREE.Vector3 | null {
+    if (ray.direction.y >= -1e-6) return null;
+    let h = 0;
+    for (let i = 0; i < 4; i++) {
+      const t = (h - ray.origin.y) / ray.direction.y;
+      ray.at(t, out);
+      const nh = this.heightAt(out.x, out.z);
+      if (Math.abs(nh - h) < 1e-4) break;
+      h = nh;
+    }
+    if (out.x < -180 || out.x > 180 || out.z < -90 || out.z > 90) return null;
+    return out;
+  }
+
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+    this.idTex.dispose();
+    this.heightTex.dispose();
+    this.paletteTex.dispose();
+    (this.material.uniforms.uNormal.value as THREE.Texture).dispose();
+  }
+}

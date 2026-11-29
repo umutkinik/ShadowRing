@@ -1,0 +1,28 @@
+[package]
+name = "iii-world-war"
+description = "III World War — masaüstü kabuğu (Tauri v2) ve Steam köprüsü"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+default-run = "iii-world-war"
+
+[lib]
+# `_lib` soneki Windows'ta bin/lib isim çakışmasını önler (Tauri v2 önerisi).
+name = "iii_world_war_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ww3-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-log = "2"
+
+# Faz 4: steamworks = "0.12", mdns-sd, tokio (LAN keşfi)

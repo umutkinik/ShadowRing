@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Ana oyun penceresi için izinler. Uygulamanın kendi komutları (commands.rs) varsayılan olarak izinlidir.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+@import '@fontsource/rajdhani/500.css';
+@import '@fontsource/rajdhani/600.css';
+@import '@fontsource/rajdhani/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+/* Kiril (RU) ve Arapça (AR) glifleri Rajdhani'de yok → glif başına yedek yazı tipleri.
+   Çince (ZH) için sistem fontları kullanılır (PingFang SC / Microsoft YaHei); CJK paketlemek çok büyük. */
+@import '@fontsource/roboto-condensed/cyrillic-500.css';
+@import '@fontsource/roboto-condensed/cyrillic-700.css';
+@import '@fontsource/noto-sans-arabic/arabic-500.css';
+@import '@fontsource/noto-sans-arabic/arabic-700.css';
+
+@theme {
+  --font-display:
+    'Rajdhani', 'Roboto Condensed', 'Noto Sans Arabic', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC',
+    'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-ink-950: #05080c;
+  --color-ink-900: #0a1016;
+  --color-ink-800: #111a22;
+  --color-ink-700: #1b2731;
+  --color-ink-600: #2a3946;
+  --color-olive-400: #9fb07a;
+  --color-olive-500: #7d8f56;
+  --color-brass-300: #f0d48c;
+  --color-brass-400: #dcb866;
+  --color-brass-500: #b8933f;
+  --color-alert-500: #d2473b;
+  --color-radar-400: #5fd3b0;
+}
+
+/* UI ölçeği: tüm rem tabanlı Tailwind ölçüleri --ui-scale ile birlikte büyür (1080p/2K/4K). */
+html {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-ink-950);
+  color: #e6e2d6;
+  font-family: var(--font-display);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  /* Askeri HUD paneli: koyu yarı saydam zemin, pirinç köşe işaretleri */
+  .hud-panel {
+    position: relative;
+    background: linear-gradient(180deg, rgb(17 26 34 / 0.92), rgb(10 16 22 / 0.94));
+    border: 1px solid rgb(220 184 102 / 0.22);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.6),
+      0 10px 30px rgb(0 0 0 / 0.45),
+      inset 0 1px 0 rgb(255 255 255 / 0.04);
+    backdrop-filter: blur(6px);
+  }
+  .hud-panel::before,
+  .hud-panel::after {
+    content: '';
+    position: absolute;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-color: var(--color-brass-400);
+    pointer-events: none;
+  }
+  .hud-panel::before {
+    top: -1px;
+    left: -1px;
+    border-top: 2px solid;
+    border-left: 2px solid;
+  }
+  .hud-panel::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 2px solid;
+    border-right: 2px solid;
+  }
+  .hud-title {
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-brass-300);
+  }
+  .hud-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgb(159 176 122 / 0.85);
+  }
+  .hud-btn {
+    border: 1px solid rgb(220 184 102 / 0.3);
+    background: rgb(27 39 49 / 0.7);
+    padding: 0.3rem 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition:
+      background 120ms,
+      border-color 120ms,
+      color 120ms;
+  }
+  .hud-btn:hover:not(:disabled) {
+    background: rgb(42 57 70 / 0.9);
+    border-color: var(--color-brass-400);
+    color: var(--color-brass-300);
+  }
+  .hud-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .hud-btn[data-active='true'] {
+    background: rgb(184 147 63 / 0.25);
+    border-color: var(--color-brass-400);
+    color: var(--color-brass-300);
+  }
+}
+
+/* Arapça harfler bitişik yazılır: harf aralığı bağlantıyı koparır. Çince'de büyük harf/aralık anlamsız. */
+html:lang(ar) *,
+html:lang(zh) * {
+  letter-spacing: 0 !important;
+}
+
+/* Tarama çizgisi dokusu (CRT/taktik ekran hissi) */
+.scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.025) 0,
+    rgb(255 255 255 / 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}

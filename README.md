@@ -14,6 +14,7 @@ Telif-güvenli, LOTR ruhundan esinlenen 2.5D kule savunma oyunu. **Android + iOS
 | `Golgehalka/tools/meshy/` | Meshy text-to-3D üretim hattı + 36 asset (GLB) |
 | `Golgehalka/Localization/` | 7 dil string tabloları (EN varsayılan, AR dahil RTL) |
 | `Golgehalka/Design/` | Balans, sahne kurulumu, rig boru hattı, ses, store/ASO dokümanları |
+| `IIIWorldWar/` | Ayrı proje: **III World War** — Tauri v2 + Rust + Three.js küresel strateji (bkz. `IIIWorldWar/README.md`) |
 
 ## Hızlı Başlangıç
 
