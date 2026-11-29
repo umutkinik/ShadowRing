@@ -38,6 +38,9 @@ export interface SimState {
   playerWars: number[];
   /** Savaş paneli: düşman başına cephe özeti */
   warSummary: import('../sim/types').WarFront[];
+  /** Oyuncu ülkesinin ayrıntısı ve diplomasi özeti (uyarılar, üst çubuk) */
+  playerDetail: import('../sim/types').CountryDetail | null;
+  diploOverview: import('../sim/types').DiploOverview | null;
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -64,6 +67,8 @@ export const useSim = create<SimState>()((set) => ({
   confirmWar: null,
   playerWars: [],
   warSummary: [],
+  playerDetail: null,
+  diploOverview: null,
 
   applyFrame: (f) =>
     set(() => ({

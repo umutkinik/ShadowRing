@@ -44,7 +44,7 @@ interface GameState {
   /** Bayrak atlası dizini (arayüzde CSS sprite için) */
   flagAtlas: { cols: number; rows: number; flags: Record<string, number> } | null;
   /** Ülke paneli sekmesi */
-  panelTab: 'overview' | 'economy' | 'military';
+  panelTab: 'overview' | 'diplomacy' | 'economy' | 'military';
   fps: number;
   /** Kare başına ana iş parçacığı süresi (ms; GPU hariç) */
   frameCpuMs: number;

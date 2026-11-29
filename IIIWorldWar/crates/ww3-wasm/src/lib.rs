@@ -126,6 +126,16 @@ impl WasmSim {
         serde_json::to_string(&self.sim.war_summary(player as u16)).unwrap_or_else(|_| "[]".into())
     }
 
+    /// Diplomasi ekranı (JSON) ya da boş dize.
+    pub fn diplomacy(&self, player: u32, target: u32) -> String {
+        self.sim.diplomacy(player as u16, target as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
+    }
+
+    #[wasm_bindgen(js_name = diplomacyOverview)]
+    pub fn diplomacy_overview(&self, player: u32) -> String {
+        self.sim.diplomacy_overview(player as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
+    }
+
     /// İlişki satırı (i8 → u8 olarak; JS tarafında Int8Array ile okunur).
     pub fn relations(&self, index: u32) -> Vec<u8> {
         self.sim.relations_row(index as usize).into_iter().map(|v| v as u8).collect()

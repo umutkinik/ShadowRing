@@ -48,7 +48,7 @@ fn at_war_any(ctx: &Ctx, c: u16) -> bool {
 }
 
 /// Taktik planlama: emirleri üretir (yolları çağıran toplu A* ile çözer).
-pub fn plan(st: &GameState, ctx: &Ctx, player: Option<u16>) -> Vec<Order> {
+pub fn plan(st: &GameState, ctx: &Ctx, humans: &[u16]) -> Vec<Order> {
     let nav = ctx.nav;
     let n = ctx.data.len();
     let occ = occupancy(&st.units);
@@ -68,7 +68,7 @@ pub fn plan(st: &GameState, ctx: &Ctx, player: Option<u16>) -> Vec<Order> {
     }
     let mut fronts: BTreeMap<u16, Vec<u32>> = BTreeMap::new();
     for a in 0..n as u16 {
-        if Some(a) == player || !at_war_any(ctx, a) {
+        if humans.contains(&a) || !at_war_any(ctx, a) {
             continue;
         }
         let v: BTreeSet<u32> = pairs
@@ -102,7 +102,7 @@ pub fn plan(st: &GameState, ctx: &Ctx, player: Option<u16>) -> Vec<Order> {
     let mut assigned: BTreeMap<u32, u32> = BTreeMap::new();
 
     for (i, u) in st.units.iter().enumerate() {
-        if Some(u.owner) == player || !u.path.is_empty() || u.engaged.is_some() {
+        if humans.contains(&u.owner) || !u.path.is_empty() || u.engaged.is_some() {
             continue;
         }
         let count = per_country.entry(u.owner).or_default();
@@ -191,7 +191,7 @@ pub fn plan(st: &GameState, ctx: &Ctx, player: Option<u16>) -> Vec<Order> {
 }
 
 /// Günlük stratejik kararlar (yalnızca yapay zekâ ülkeleri).
-pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, player: Option<u16>, events: &mut Vec<GameEvent>) -> bool {
+pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &mut Vec<GameEvent>) -> bool {
     let n = ctx.data.len();
     let mut changed = false;
     let aggression = st.ai_aggression.clamp(0.0, 1.0) as f64;
@@ -199,7 +199,7 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, player: Option<u16>, event
     if aggression > 0.0 {
         let nav = ctx.nav;
         for a in 0..n as u16 {
-            if Some(a) == player || st.countries[a as usize].capitulated {
+            if humans.contains(&a) || st.countries[a as usize].capitulated {
                 continue;
             }
             for &b in &nav.neighbors[a as usize] {
@@ -226,7 +226,7 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, player: Option<u16>, event
     // İki lider de yorgunsa ya da savaş 3 yılı aştıysa barış
     let wars: Vec<(u16, u16, u32)> = st.wars.iter().map(|w| (w.attackers[0], w.defenders[0], w.start_tick)).collect();
     for (a, d, start) in wars {
-        if Some(a) == player || Some(d) == player {
+        if humans.contains(&a) || humans.contains(&d) {
             continue;
         }
         let tired = st.countries[a as usize].war_weariness > 0.45 && st.countries[d as usize].war_weariness > 0.45;

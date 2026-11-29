@@ -150,6 +150,16 @@ pub fn sim_war_summary(host: State<SimHost>, player: u16) -> Vec<ww3_core::war::
     host.read(|s| s.war_summary(player)).unwrap_or_default()
 }
 
+#[tauri::command]
+pub fn sim_diplomacy(host: State<SimHost>, player: u16, target: u16) -> Option<ww3_core::diplomacy::DiploView> {
+    host.read(|s| s.diplomacy(player, target)).flatten()
+}
+
+#[tauri::command]
+pub fn sim_diplomacy_overview(host: State<SimHost>, player: u16) -> Option<ww3_core::diplomacy::DiploOverview> {
+    host.read(|s| s.diplomacy_overview(player)).flatten()
+}
+
 /// İlişki satırı: `Int8Array` olarak okunacak ham baytlar.
 #[tauri::command]
 pub fn sim_relations(host: State<SimHost>, index: u16) -> Response {

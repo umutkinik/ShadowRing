@@ -44,6 +44,18 @@ impl UnitKind {
         }
     }
 
+    /// Eğitim süresi (gün).
+    pub const fn train_days(self) -> u32 {
+        match self {
+            UnitKind::Infantry => 10,
+            UnitKind::Artillery => 14,
+            UnitKind::Mechanized => 18,
+            UnitKind::Armor => 24,
+            UnitKind::AirWing => 30,
+            UnitKind::Fleet => 45,
+        }
+    }
+
     pub const fn stats(self) -> &'static UnitStats {
         &STATS[self as usize]
     }
@@ -181,7 +193,20 @@ impl Unit {
     }
 }
 
-fn eq_get(e: &Equipment, f: EqField) -> f64 {
+impl EqField {
+    pub const fn key(self) -> &'static str {
+        match self {
+            EqField::Tanks => "tanks",
+            EqField::Afv => "afv",
+            EqField::Artillery => "artillery",
+            EqField::Fighters => "fighters",
+            EqField::Drones => "drones",
+            EqField::NavalPoints => "naval",
+        }
+    }
+}
+
+pub fn eq_get(e: &Equipment, f: EqField) -> f64 {
     match f {
         EqField::Tanks => e.tanks,
         EqField::Afv => e.afv,
@@ -210,6 +235,22 @@ fn eq_take(e: &mut Equipment, f: EqField, mut amount: f64) {
             take(&mut e.submarines, 1.5);
             take(&mut e.destroyers, 2.0);
             take(&mut e.carriers, 8.0);
+        }
+    }
+}
+
+/// İptal edilen eğitimin maliyetini geri ver.
+pub fn refund(c: &mut CountryState, kind: UnitKind) {
+    let s = kind.stats();
+    c.manpower += s.manpower;
+    for &(f, n) in s.equipment {
+        match f {
+            EqField::Tanks => c.equipment.tanks += n,
+            EqField::Afv => c.equipment.afv += n,
+            EqField::Artillery => c.equipment.artillery += n,
+            EqField::Fighters => c.equipment.fighters += n,
+            EqField::Drones => {}
+            EqField::NavalPoints => c.equipment.frigates += n,
         }
     }
 }

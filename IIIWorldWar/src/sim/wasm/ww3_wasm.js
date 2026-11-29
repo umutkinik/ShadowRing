@@ -238,6 +238,26 @@ export class WasmSim {
         wasm.wasmsim_flushCommands(this.__wbg_ptr);
     }
     /**
+     * @param {number} player
+     * @returns {string}
+     */
+    diplomacyOverview(player) {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsim_diplomacyOverview(retptr, this.__wbg_ptr, player);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export_1(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
      * `ids`: ülke ID raster'ı (tarayıcıda zaten çözülmüş olan), `terrain`: data/terrain.bin.
      * @param {string} meta_json
@@ -436,6 +456,28 @@ export class WasmSim {
             return v1;
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Diplomasi ekranı (JSON) ya da boş dize.
+     * @param {number} player
+     * @param {number} target
+     * @returns {string}
+     */
+    diplomacy(player, target) {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsim_diplomacy(retptr, this.__wbg_ptr, player, target);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export_1(deferred1_0, deferred1_1, 1);
         }
     }
     /**

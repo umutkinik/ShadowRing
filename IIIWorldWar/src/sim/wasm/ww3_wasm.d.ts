@@ -19,6 +19,7 @@ export class WasmSim {
    */
   warSummary(player: number): string;
   flushCommands(): void;
+  diplomacyOverview(player: number): string;
   /**
    * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
    * `ids`: ülke ID raster'ı (tarayıcıda zaten çözülmüş olan), `terrain`: data/terrain.bin.
@@ -54,6 +55,10 @@ export class WasmSim {
    */
   snapshot(speed: number, paused: boolean, with_countries: boolean): Uint8Array;
   /**
+   * Diplomasi ekranı (JSON) ya da boş dize.
+   */
+  diplomacy(player: number, target: number): string;
+  /**
    * İlişki satırı (i8 → u8 olarak; JS tarafında Int8Array ile okunur).
    */
   relations(index: number): Uint8Array;
@@ -67,6 +72,8 @@ export interface InitOutput {
   readonly wasmsim_advance: (a: number, b: number) => void;
   readonly wasmsim_command: (a: number, b: number, c: number, d: number) => void;
   readonly wasmsim_detail: (a: number, b: number, c: number) => void;
+  readonly wasmsim_diplomacy: (a: number, b: number, c: number, d: number) => void;
+  readonly wasmsim_diplomacyOverview: (a: number, b: number, c: number) => void;
   readonly wasmsim_flushCommands: (a: number) => void;
   readonly wasmsim_layers: (a: number, b: number) => void;
   readonly wasmsim_layersKey: (a: number) => number;

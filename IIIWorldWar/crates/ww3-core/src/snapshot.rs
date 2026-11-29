@@ -57,6 +57,11 @@ pub const FIELD_COUNT: usize = field::COUNT;
 /// Kareyi kodlar. `with_countries = false` ise yalnızca 64 baytlık başlık üretilir
 /// (ülke verisi yalnızca günlük değişir; saat ilerlerken her tick'te 15 KB göndermeye gerek yok).
 pub fn encode(sim: &Simulation, speed: Speed, paused: bool, with_countries: bool) -> Vec<u8> {
+    encode_for(sim, speed, paused, with_countries, sim.state.player)
+}
+
+/// `encode`, başlıktaki oyuncu alanı `player` olacak şekilde (çok oyunculu: istemci başına).
+pub fn encode_for(sim: &Simulation, speed: Speed, paused: bool, with_countries: bool, player: Option<u16>) -> Vec<u8> {
     let st = &sim.state;
     let n = if with_countries { st.countries.len() } else { 0 };
     let mut out = Vec::with_capacity(HEADER_LEN + n * FIELD_COUNT * 4);
@@ -67,7 +72,7 @@ pub fn encode(sim: &Simulation, speed: Speed, paused: bool, with_countries: bool
     out.extend_from_slice(&(FIELD_COUNT as u32).to_le_bytes());
     out.push(speed.code());
     out.push(paused as u8);
-    out.extend_from_slice(&st.player.map(|p| p as i16).unwrap_or(-1).to_le_bytes());
+    out.extend_from_slice(&player.map(|p| p as i16).unwrap_or(-1).to_le_bytes());
     out.extend_from_slice(&sim.revision().to_le_bytes());
     for p in st.market.price {
         out.extend_from_slice(&(p as f32).to_le_bytes());
@@ -284,10 +289,14 @@ pub fn encode_units(sim: &Simulation, viewer: Option<u16>) -> Vec<u8> {
 /// `WW3L`: | magic | u32 sürüm | u32 w | u32 h | u32 kontrol rev | u32 bayrak (bit0: ikmal var) |
 /// u16[w*h] işgalci (ülke indeksi + 1; asıl sahibin kontrolündeyse 0) | u8[w*h] ikmal (0–255) |
 pub fn encode_layers(sim: &Simulation, with_supply: bool) -> Option<Vec<u8>> {
+    encode_layers_for(sim, if with_supply { sim.state.player } else { None })
+}
+
+/// `encode_layers`, ikmal alanı `viewer`'ınki olacak şekilde.
+pub fn encode_layers_for(sim: &Simulation, viewer: Option<u16>) -> Option<Vec<u8>> {
     let nav = sim.data.nav.as_deref()?;
     let st = &sim.state;
-    let (supply, _) = sim.supply_grid();
-    let supply = supply.filter(|_| with_supply);
+    let supply = viewer.and_then(|v| sim.supply_grid_for(v));
     let mut out = Vec::with_capacity(LAYERS_HEADER + nav.len() * 3);
     out.extend_from_slice(&LAYERS_MAGIC);
     out.extend_from_slice(&1u32.to_le_bytes());

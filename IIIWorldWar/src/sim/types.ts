@@ -14,7 +14,76 @@ export type SimCommand =
   | { type: 'recruit'; country: number; kind: import('./frame').UnitKindId }
   | { type: 'declareWar'; country: number; target: number }
   | { type: 'proposePeace'; country: number; target: number }
-  | { type: 'setAiAggression'; value: number };
+  | { type: 'setAiAggression'; value: number }
+  | { type: 'diplo'; country: number; target: number; action: DiploAction }
+  | { type: 'cancelTraining'; country: number; index: number };
+
+export type DiploAction =
+  | 'improveRelations'
+  | 'stopImproving'
+  | 'nonAggression'
+  | 'cancelNonAggression'
+  | 'alliance'
+  | 'leaveAlliance'
+  | 'guarantee'
+  | 'revokeGuarantee'
+  | 'justifyWar'
+  | 'sendAid';
+
+export type PactKind = 'nonAggression' | 'alliance' | 'guarantee';
+
+export interface Evaluation {
+  score: number;
+  reasons: { key: string; value: number }[];
+}
+
+export interface JustView {
+  target: number;
+  progress: number;
+  daysLeft: number;
+  ready: boolean;
+}
+
+export interface PactView {
+  other: number;
+  kind: PactKind;
+  outgoing: boolean;
+}
+
+export interface DiploView {
+  influence: number;
+  influencePerDay: number;
+  relation: number;
+  atWar: boolean;
+  blocAlly: boolean;
+  improving: boolean;
+  pacts: PactView[];
+  justification: JustView | null;
+  justifyDays: number;
+  aidAmount: number;
+  actions: { action: DiploAction; cost: number; blocked: string | null; eval: Evaluation | null }[];
+}
+
+export interface DiploOverview {
+  influence: number;
+  influencePerDay: number;
+  pacts: PactView[];
+  improving: number[];
+  justifications: JustView[];
+}
+
+export interface UnitCard {
+  kind: import('./frame').UnitKindId;
+  manpower: number;
+  /** [teçhizat anahtarı, gereken, eldeki] */
+  equipment: [string, number, number][];
+  softAttack: number;
+  hardAttack: number;
+  defense: number;
+  speedKmDay: number;
+  days: number;
+  affordable: boolean;
+}
 
 export interface Equipment {
   tanks: number;
@@ -65,6 +134,10 @@ export interface CountryDetail {
   capitulated: boolean;
   casualties: number;
   warWeariness: number;
+  unitCards: UnitCard[];
+  training: { kind: import('./frame').UnitKindId; progress: number; daysLeft: number }[];
+  trainingSlots: number;
+  influence: number;
 }
 
 export interface WarFront {

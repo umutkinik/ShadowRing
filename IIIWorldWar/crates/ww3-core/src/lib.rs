@@ -19,6 +19,7 @@ pub mod ai;
 pub mod combat;
 pub mod country;
 pub mod data;
+pub mod diplomacy;
 pub mod economy;
 pub mod geo;
 pub mod logistics;

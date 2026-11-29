@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::data::GameData;
+use crate::diplomacy::{self, PactKind, has_pact};
 use crate::nav::NavGrid;
 use crate::state::{GameState, War};
 
@@ -13,6 +14,12 @@ pub enum GameEvent {
     WarDeclared { attacker: u16, defender: u16, joined: Vec<u16> },
     PeaceSigned { a: u16, b: u16 },
     PeaceRejected { from: u16, to: u16 },
+    /// İnsan oyuncuya ateşkes teklifi (kabul = karşı teklif).
+    PeaceOffered { from: u16, to: u16 },
+    DiploAccepted { from: u16, to: u16, action: crate::diplomacy::DiploAction },
+    DiploRejected { from: u16, to: u16, action: crate::diplomacy::DiploAction },
+    JustificationReady { country: u16, target: u16 },
+    UnitTrained { country: u16, kind: crate::military::UnitKind },
     Capitulated { country: u16 },
     /// `by`, `country`'nin başkentini ele geçirdi.
     CapitalCaptured { by: u16, country: u16 },
@@ -84,6 +91,7 @@ pub fn allied(data: &GameData, st: &GameState, a: u16, b: u16) -> bool {
     a == b
         || data.military_allies[a as usize * n + b as usize]
         || st.relations[a as usize * n + b as usize] >= 80
+        || has_pact(st, a, b, PactKind::Alliance)
 }
 
 fn set_rel(st: &mut GameState, n: usize, a: u16, b: u16, v: i8) {
@@ -102,6 +110,8 @@ pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u
         || st.countries[target as usize].capitulated
         || st.wars.iter().any(|w| w.opposed(attacker, target))
         || allied(data, st, attacker, target) && data.military_allies[attacker as usize * n + target as usize]
+        || has_pact(st, attacker, target, PactKind::NonAggression)
+        || has_pact(st, attacker, target, PactKind::Alliance)
     {
         return None;
     }
@@ -110,7 +120,9 @@ pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u
         if c != target
             && c != attacker
             && !st.countries[c as usize].capitulated
-            && data.military_allies[target as usize * n + c as usize]
+            && (data.military_allies[target as usize * n + c as usize]
+                || has_pact(st, target, c, PactKind::Alliance)
+                || has_pact(st, c, target, PactKind::Guarantee))
             && !allied(data, st, attacker, c)
         {
             defenders.push(c);
@@ -118,6 +130,7 @@ pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u
     }
     for &d in &defenders {
         set_rel(st, n, attacker, d, -100);
+        diplomacy::on_war(st, attacker, d);
     }
     // Saldırganlık diğer ülkelerin gözünde itibarı düşürür.
     for c in 0..n as u16 {

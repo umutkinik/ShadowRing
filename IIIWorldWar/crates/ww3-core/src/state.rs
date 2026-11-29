@@ -204,6 +204,18 @@ pub struct GameState {
     pub control_rev: u32,
     /// Yapay zekânın savaş başlatma eğilimi (0 = asla, 1 = saldırgan).
     pub ai_aggression: f32,
+    // ---- Oynanış: diplomasi + eğitim kuyruğu ----
+    pub diplomacy: crate::diplomacy::Diplomacy,
+    pub training: Vec<Training>,
+}
+
+/// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Training {
+    pub owner: u16,
+    pub kind: crate::military::UnitKind,
+    pub start: u32,
+    pub done: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

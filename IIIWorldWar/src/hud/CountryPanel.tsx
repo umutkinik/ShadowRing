@@ -21,8 +21,10 @@ import { Flag, Icon } from './Icon';
 import { KIND_ICON } from './MilitaryHud';
 import type { GameIconName } from './gameIcons';
 import { field, useSim } from '../store/simStore';
+import { DiplomacyTab } from './Diplomacy';
+import { ProductionSection } from './Production';
 
-type Tab = 'overview' | 'economy' | 'military';
+type Tab = 'overview' | 'diplomacy' | 'economy' | 'military';
 
 function Row({ label, value, mono, tone }: { label: string; value: ReactNode; mono?: boolean; tone?: 'good' | 'bad' }) {
   return (
@@ -159,27 +161,6 @@ function Overview({ index, detail }: { index: number; detail: CountryDetail | nu
             </span>
           </div>
         </Section>
-      )}
-      {player >= 0 && player !== index && detail && !detail.capitulated && (
-        <div className="mt-3">
-          {detail.atWarWith.includes(player) ? (
-            <button
-              className="hud-btn w-full text-sm"
-              data-testid="propose-peace"
-              onClick={() => sim.command({ type: 'proposePeace', country: player, target: index })}
-            >
-              {t('war.peace')}
-            </button>
-          ) : (
-            <button
-              className="hud-btn w-full text-sm hover:!border-alert-500 hover:!text-alert-500"
-              data-testid="declare-war"
-              onClick={() => useSim.setState({ confirmWar: index })}
-            >
-              ⚔ {t('war.declare')}
-            </button>
-          )}
-        </div>
       )}
       <Section title={t('country.blocs')}>
         <div className="flex flex-wrap gap-1">
@@ -390,13 +371,13 @@ function Military({ index, detail, isPlayer }: { index: number; detail: CountryD
   const t = useT();
   const lang = useLang();
   useSim((s) => s.revision);
-  const s = useSim.getState();
+  const s0 = useSim.getState();
   if (!detail) return null;
   return (
     <>
       <Row label={t('mil.personnel')} value={formatNumber(detail.militaryPersonnel, lang)} mono />
-      <Row label={t('player.manpower')} value={formatNumber(field(s, index, F.MANPOWER_K) * 1e3, lang)} mono />
-      <Row label={t('mil.power')} value={formatNumber(field(s, index, F.MILITARY_POWER), lang)} mono />
+      <Row label={t('player.manpower')} value={formatNumber(field(s0, index, F.MANPOWER_K) * 1e3, lang)} mono />
+      <Row label={t('mil.power')} value={formatNumber(field(s0, index, F.MILITARY_POWER), lang)} mono />
       <Row label={t('mil.cyber')} value={`${Math.round(detail.cyber)} / 100`} mono />
       <Section title={t('mil.units')}>
         <div className="grid grid-cols-2 gap-x-4 text-sm">
@@ -411,25 +392,7 @@ function Military({ index, detail, isPlayer }: { index: number; detail: CountryD
           ))}
         </div>
       </Section>
-      {isPlayer && (
-        <Section title={t('mil.recruit')}>
-          <div className="grid grid-cols-3 gap-1">
-            {UNIT_KINDS.map((k, i) => (
-              <button
-                key={k}
-                className="hud-btn flex flex-col items-center !px-1 !py-1 text-[calc(0.75rem*var(--text-scale,1))]"
-                disabled={!detail.recruitable[i]}
-                data-testid={`recruit-${k}`}
-                onClick={() => sim.command({ type: 'recruit', country: index, kind: k })}
-              >
-                <Icon name={KIND_ICON[i]} className="h-6 w-6 text-brass-300" />
-                {t(`unit.${k}` as MessageKey)}
-              </button>
-            ))}
-          </div>
-          <div className="mt-1 text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">{t('mil.recruitHint')}</div>
-        </Section>
-      )}
+      {isPlayer && <ProductionSection index={index} detail={detail} manpower={field(s0, index, F.MANPOWER_K) * 1e3} />}
       {EQ_GROUPS.map(([title, keys]) => (
         <Section key={title} title={t(title)}>
           {keys.map((k) => (
@@ -457,19 +420,24 @@ export function CountryPanel() {
   const setTab = (panelTab: Tab) => useGame.setState({ panelTab });
   const index = selectedId - 1;
   const detail = useDetail(index);
+  const mapMode = useGame((s) => s.mapMode);
+  useEffect(() => {
+    if (mapMode === 'diplomacy' && selectedId) useGame.setState({ panelTab: 'diplomacy' });
+  }, [mapMode, selectedId]);
   if (!country) return null;
 
   const name = countryName(country, lang);
   const isPlayer = player === index;
   const tabs: [Tab, GameIconName][] = [
     ['overview', 'globe'],
+    ['diplomacy', 'shaking-hands'],
     ['economy', 'two-coins'],
     ['military', 'crossed-swords'],
   ];
 
   return (
     <aside
-      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-8.5rem)] w-[23rem] flex-col overflow-hidden"
+      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-8.5rem)] w-[25rem] flex-col overflow-hidden"
       data-testid="country-panel"
     >
       {/* Başlık şeridi: bayrak + ad */}
@@ -492,19 +460,20 @@ export function CountryPanel() {
         {tabs.map(([id, icon]) => (
           <button
             key={id}
-            className="hud-btn flex flex-1 items-center justify-center gap-1.5 !px-1 text-sm"
+            className="hud-btn flex min-w-0 flex-1 items-center justify-center gap-1 !px-1 text-[calc(0.72rem*var(--text-scale,1))] !tracking-normal"
             data-active={tab === id}
             data-tab={id}
             onClick={() => setTab(id)}
           >
-            <Icon name={icon} className="h-4 w-4" />
-            {t(`tab.${id}`)}
+            <Icon name={icon} className="h-4 w-4 shrink-0" />
+            <span className="truncate">{t(`tab.${id}`)}</span>
           </button>
         ))}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-1">
         {tab === 'overview' && <Overview index={index} detail={detail} />}
+        {tab === 'diplomacy' && <DiplomacyTab index={index} isPlayer={isPlayer} capitulated={!!detail?.capitulated} />}
         {tab === 'economy' && <Economy index={index} detail={detail} isPlayer={isPlayer} />}
         {tab === 'military' && <Military index={index} detail={detail} isPlayer={isPlayer} />}
       </div>

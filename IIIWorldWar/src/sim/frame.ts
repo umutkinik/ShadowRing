@@ -113,7 +113,12 @@ export type GameEvent =
   | { type: 'peaceSigned'; a: number; b: number }
   | { type: 'peaceRejected'; from: number; to: number }
   | { type: 'capitulated'; country: number }
-  | { type: 'capitalCaptured'; by: number; country: number };
+  | { type: 'capitalCaptured'; by: number; country: number }
+  | { type: 'peaceOffered'; from: number; to: number }
+  | { type: 'diploAccepted'; from: number; to: number; action: import('./types').DiploAction }
+  | { type: 'diploRejected'; from: number; to: number; action: import('./types').DiploAction }
+  | { type: 'justificationReady'; country: number; target: number }
+  | { type: 'unitTrained'; country: number; kind: UnitKindId };
 
 export type SimMessage =
   | { kind: 'frame'; frame: SimFrame }

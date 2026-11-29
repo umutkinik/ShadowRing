@@ -106,7 +106,8 @@ function PlayerStrip() {
   const v = (f: number) => field(s, player, f);
   const balance = v(F.BALANCE_BN) * 1e9;
   const oilDays = v(F.CONSUMPTION) > 0 ? v(F.STOCK) / v(F.CONSUMPTION) : NaN;
-  const open = (tab: 'overview' | 'economy' | 'military') => {
+  const influence = useSim((x) => x.diploOverview?.influence);
+  const open = (tab: 'overview' | 'diplomacy' | 'economy' | 'military') => {
     useGame.setState({ panelTab: tab });
     focusCountry(country.id);
   };
@@ -142,6 +143,11 @@ function PlayerStrip() {
         <Chip icon="oil-drum" label={t('res.oil')} tone={oilDays < 15 ? 'bad' : undefined}>
           {Number.isFinite(oilDays) ? t('econ.stockDays', { n: Math.round(oilDays) }) : '—'}
         </Chip>
+        <button onClick={() => open('diplomacy')} className="flex">
+          <Chip icon="public-speaker" label={t('diplo.influence')}>
+            {influence === undefined ? '—' : Math.floor(influence)}
+          </Chip>
+        </button>
         <button onClick={() => open('military')} className="flex">
           <Chip icon="crossed-swords" label={t('player.power')}>
             {formatNumber(v(F.MILITARY_POWER), lang)}

@@ -70,9 +70,38 @@ pub enum Command {
     /// Ateşkes teklifi: hedef yapay zekâ ise kabul edip etmeyeceğine karar verir.
     ProposePeace { country: u16, target: u16 },
     SetAiAggression { value: f32 },
+    /// Diplomatik eylem (bkz. `diplomacy::DiploAction`).
+    Diplo { country: u16, target: u16, action: crate::diplomacy::DiploAction },
+    CancelTraining { country: u16, index: u32 },
+}
+
+impl Command {
+    /// Komutu veren ülke (sunucu, istemcinin yalnızca kendi ülkesine emir verdiğini doğrular).
+    /// `None`: oturum düzeyi komut (oyuncu atama, yapay zekâ ayarı) — çok oyunculuda yalnızca sunucu/ev sahibi.
+    pub fn actor(&self) -> Option<u16> {
+        match self {
+            Command::SetTaxRate { country, .. }
+            | Command::SetMilitaryBudget { country, .. }
+            | Command::BuildFactory { country, .. }
+            | Command::CancelConstruction { country, .. }
+            | Command::MoveUnits { country, .. }
+            | Command::StopUnits { country, .. }
+            | Command::Recruit { country, .. }
+            | Command::DeclareWar { country, .. }
+            | Command::ProposePeace { country, .. }
+            | Command::Diplo { country, .. }
+            | Command::CancelTraining { country, .. } => Some(*country),
+            Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
+        }
+    }
 }
 
 pub const MAX_CONSTRUCTION: usize = 6;
+/// Aynı anda eğitilebilecek birim sayısı.
+pub const MAX_TRAINING: usize = 5;
+/// Gerekçesiz savaş ilanının bedeli.
+pub const SURPRISE_WAR_STABILITY: f64 = 0.08;
+pub const SURPRISE_WAR_RELATIONS: i32 = 12;
 pub const TAX_RANGE: (f64, f64) = (0.05, 0.60);
 pub const MIL_RANGE: (f64, f64) = (0.0, 0.25);
 
@@ -88,8 +117,12 @@ pub struct Simulation {
     pending_paths: Vec<(u32, PathRequest)>,
     events: Vec<GameEvent>,
     /// Oyuncunun ikmal alanı (0–255), günlük; "İkmal" harita modu için.
-    supply_grid: Option<Vec<u8>>,
+    supply_grids: Vec<(u16, Vec<u8>)>,
     supply_rev: u32,
+    /// Çok oyunculu: `state.player` dışındaki insan oyuncular (kayda yazılmaz; sunucu belirler).
+    humans: Vec<u16>,
+    /// İnsanlar arası bekleyen ateşkes teklifleri (teklif eden, hedef).
+    peace_offers: Vec<(u16, u16)>,
 }
 
 impl Simulation {
@@ -112,6 +145,11 @@ impl Simulation {
             controller: data.nav.as_ref().map(|n| n.home.clone()).unwrap_or_default(),
             control_rev: 1,
             ai_aggression: 0.35,
+            diplomacy: crate::diplomacy::Diplomacy {
+                influence: vec![crate::diplomacy::START_INFLUENCE; data.len()],
+                ..Default::default()
+            },
+            training: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
         sim.deploy_initial_forces();
@@ -128,7 +166,9 @@ impl Simulation {
             at_war,
             pending_paths: Vec::new(),
             events: Vec::new(),
-            supply_grid: None,
+            supply_grids: Vec::new(),
+            humans: Vec::new(),
+            peace_offers: Vec::new(),
             supply_rev: 0,
         }
     }
@@ -200,7 +240,32 @@ impl Simulation {
 
     /// Oyuncunun ikmal alanı ve sürümü.
     pub fn supply_grid(&self) -> (Option<&[u8]>, u32) {
-        (self.supply_grid.as_deref(), self.supply_rev)
+        (self.state.player.and_then(|p| self.supply_grid_for(p)), self.supply_rev)
+    }
+
+    /// Belirli bir insan oyuncunun ikmal alanı.
+    pub fn supply_grid_for(&self, country: u16) -> Option<&[u8]> {
+        self.supply_grids.iter().find(|(c, _)| *c == country).map(|(_, g)| g.as_slice())
+    }
+
+    /// Çok oyunculu oturumdaki insan oyuncular (yapay zekâ bu ülkeleri yönetmez).
+    pub fn set_humans(&mut self, humans: Vec<u16>) {
+        self.humans = humans;
+    }
+
+    /// `state.player` + çok oyunculu insanlar.
+    pub fn human_list(&self) -> Vec<u16> {
+        let mut v = self.humans.clone();
+        if let Some(p) = self.state.player {
+            if !v.contains(&p) {
+                v.push(p);
+            }
+        }
+        v
+    }
+
+    pub fn is_human(&self, c: u16) -> bool {
+        self.state.player == Some(c) || self.humans.contains(&c)
     }
 
     fn rebuild_war_matrix(&mut self) {
@@ -248,6 +313,7 @@ impl Simulation {
         }
         self.state.tick += 1;
         if self.state.tick % TICKS_PER_DAY == 0 {
+            crate::diplomacy::daily(&mut self.state, &mut self.events);
             if let Some(nav) = self.data.nav.clone() {
                 self.military_daily(&nav);
             }
@@ -259,10 +325,10 @@ impl Simulation {
     /// Saatlik askeri adım: yapay zekâ planı → toplu A* → hareket → muharebe.
     fn military_tick(&mut self, nav: &NavGrid) {
         let data = self.data.clone();
-        let player = self.state.player;
+        let humans = self.human_list();
         if self.state.tick % ai::PLAN_INTERVAL_TICKS == 0 {
             let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
-            for o in ai::plan(&self.state, &ctx, player) {
+            for o in ai::plan(&self.state, &ctx, &humans) {
                 let u = &self.state.units[o.unit];
                 let req = PathRequest {
                     start: u.cell,
@@ -330,18 +396,20 @@ impl Simulation {
     /// Günlük askeri adım: ikmal/takviye, savaş yorgunluğu, teslimiyet, stratejik kararlar.
     fn military_daily(&mut self, nav: &NavGrid) {
         let data = self.data.clone();
-        let player = self.state.player;
+        let humans = self.human_list();
         let at_war = self.at_war.clone(); // günde bir kez; `self` ödünç alınmasın diye
         let ctx = Ctx { data: &data, nav, at_war: &at_war };
-        if let Some(g) = logistics::daily(&mut self.state, &ctx, player) {
-            self.supply_grid = Some(g);
+        let grids = logistics::daily(&mut self.state, &ctx, &humans);
+        if !grids.is_empty() {
+            self.supply_grids = grids;
             self.supply_rev = self.supply_rev.wrapping_add(1);
         }
         war::daily_weariness(&mut self.state);
+        self.finish_training();
         self.ai_mobilize();
         let wars_before = self.state.wars.len();
         war::check_capitulation(&mut self.state, nav, &mut self.events);
-        let changed = ai::daily_decisions(&mut self.state, &ctx, player, &mut self.events);
+        let changed = ai::daily_decisions(&mut self.state, &ctx, &humans, &mut self.events);
         if changed || wars_before != self.state.wars.len() {
             self.rebuild_war_matrix();
         }
@@ -363,13 +431,13 @@ impl Simulation {
 
     fn daily(&mut self) {
         let day = self.state.tick / TICKS_PER_DAY;
-        let player = self.state.player;
+        let humans = self.human_list();
         let n = self.state.countries.len();
         let relations = &self.state.relations;
         // Ekonomik oto-pilot (oyuncu dışındaki ülkeler; Faz 3'te Utility-AI ile değiştirilecek).
         // Yük dağılımı: her ülke haftada bir, indeksine göre farklı günde düşünür.
         for (i, c) in self.state.countries.iter_mut().enumerate() {
-            if Some(i as u16) != player && (day as usize + i) % 7 == 0 {
+            if !humans.contains(&(i as u16)) && (day as usize + i) % 7 == 0 {
                 let hostile = (0..n).any(|j| j != i && relations[i * n + j] <= -60);
                 autopilot(c, hostile);
             }
@@ -392,6 +460,8 @@ impl Simulation {
                 | Command::DeclareWar { .. }
                 | Command::ProposePeace { .. }
                 | Command::SetAiAggression { .. }
+                | Command::Diplo { .. }
+                | Command::CancelTraining { .. }
         ) {
             return self.apply_military(cmd);
         }
@@ -460,9 +530,28 @@ impl Simulation {
                     u.engaged = None;
                 }
             }
-            Command::Recruit { country, kind } => self.recruit(country, kind),
+            Command::Recruit { country, kind } => self.train(country, kind),
+            Command::CancelTraining { country, index } => self.cancel_training(country, index as usize),
+            Command::Diplo { country, target, action } => {
+                crate::diplomacy::apply(&mut self.state, &self.data, country, target, action, &mut self.events);
+            }
             Command::DeclareWar { country, target } => {
+                let justified = !self.is_human(country) || crate::diplomacy::has_casus_belli(&self.state, country, target);
                 if let Some(ev) = war::declare_war(&mut self.state, &self.data, country, target) {
+                    if !justified {
+                        // Gerekçesiz (ani) saldırı: iç istikrar ve dünya kamuoyu bedeli
+                        let n = self.data.len();
+                        let c = &mut self.state.countries[country as usize];
+                        c.stability = (c.stability - SURPRISE_WAR_STABILITY).max(0.0);
+                        for o in 0..n {
+                            if o != country as usize && !self.state.wars.iter().any(|w| w.opposed(country, o as u16)) {
+                                let i = country as usize * n + o;
+                                let v = (self.state.relations[i] as i32 - SURPRISE_WAR_RELATIONS).clamp(-100, 100) as i8;
+                                self.state.relations[i] = v;
+                                self.state.relations[o * n + country as usize] = v;
+                            }
+                        }
+                    }
                     self.events.push(ev);
                     self.rebuild_war_matrix();
                 }
@@ -473,6 +562,74 @@ impl Simulation {
             }
             _ => {}
         }
+    }
+
+    /// Oyuncu istihdamı: maliyet peşin düşülür, birim eğitim süresi sonunda konuşlanır.
+    fn train(&mut self, country: u16, kind: UnitKind) {
+        let i = country as usize;
+        if i >= self.data.len()
+            || self.state.countries[i].capitulated
+            || self.state.training.iter().filter(|t| t.owner == country).count() >= MAX_TRAINING
+            || (kind == UnitKind::Fleet && !self.state.countries[i].coastal)
+        {
+            return;
+        }
+        let c = &self.state.countries[i];
+        if !military::can_afford(c, kind, 1.0, c.manpower) {
+            return;
+        }
+        if military::consume(&mut self.state.countries[i], kind, 1.0, false) > 0.99 {
+            let start = self.state.tick;
+            self.state.training.push(Training { owner: country, kind, start, done: start + kind.train_days() * TICKS_PER_DAY });
+        }
+    }
+
+    fn cancel_training(&mut self, country: u16, index: usize) {
+        let Some(pos) = self.state.training.iter().enumerate().filter(|(_, t)| t.owner == country).nth(index).map(|(p, _)| p)
+        else {
+            return;
+        };
+        let t = self.state.training.remove(pos);
+        military::refund(&mut self.state.countries[country as usize], t.kind);
+    }
+
+    /// Eğitimi biten birimleri konuşlandır.
+    fn finish_training(&mut self) {
+        let tick = self.state.tick;
+        if !self.state.training.iter().any(|t| tick >= t.done) {
+            return;
+        }
+        let (done, rest): (Vec<Training>, Vec<Training>) =
+            std::mem::take(&mut self.state.training).into_iter().partition(|t| tick >= t.done);
+        self.state.training = rest;
+        for t in done {
+            if let Some(cell) = self.deploy_cell(t.owner, t.kind) {
+                self.spawn(t.owner, t.kind, cell, 1.0, 0.6);
+                self.events.push(GameEvent::UnitTrained { country: t.owner, kind: t.kind });
+            }
+        }
+    }
+
+    fn deploy_cell(&self, country: u16, kind: UnitKind) -> Option<u32> {
+        let nav = self.data.nav.as_ref()?;
+        let i = country as usize;
+        let capital = match nav.capital[i] {
+            Some(c) if self.state.controller[c as usize] == country + 1 => c,
+            _ => nav.country_cells[i].iter().copied().find(|&c| self.state.controller[c as usize] == country + 1)?,
+        };
+        match kind.domain() {
+            Domain::Naval => nav.ports[i].iter().copied().min_by_key(|&p| (nav.octile(p, capital), p)),
+            _ => Some(capital),
+        }
+    }
+
+    /// Diplomasi ekranı (oyuncu → hedef).
+    pub fn diplomacy(&self, player: u16, target: u16) -> Option<crate::diplomacy::DiploView> {
+        crate::diplomacy::view(&self.state, &self.data, player, target)
+    }
+
+    pub fn diplomacy_overview(&self, player: u16) -> Option<crate::diplomacy::DiploOverview> {
+        crate::diplomacy::overview(&self.state, player)
     }
 
     fn recruit(&mut self, country: u16, kind: UnitKind) {
@@ -510,7 +667,7 @@ impl Simulation {
     fn ai_mobilize(&mut self) {
         let n = self.data.len();
         for c in 0..n as u16 {
-            if Some(c) == self.state.player
+            if self.is_human(c)
                 || self.state.countries[c as usize].capitulated
                 || !self.at_war[c as usize * n..(c as usize + 1) * n].iter().any(|&b| b)
             {
@@ -537,8 +694,18 @@ impl Simulation {
             return;
         }
         let ctx = Ctx { data: &self.data, nav: &nav, at_war: &self.at_war };
-        let target_is_ai = self.state.player != Some(target);
-        if target_is_ai && !ai::accepts_peace(&self.state, &ctx, target, country) {
+        if self.is_human(target) {
+            // İnsan hedef: karşılıklı teklif gerekir.
+            if let Some(i) = self.peace_offers.iter().position(|&o| o == (target, country)) {
+                self.peace_offers.swap_remove(i);
+            } else {
+                if !self.peace_offers.contains(&(country, target)) {
+                    self.peace_offers.push((country, target));
+                    self.events.push(GameEvent::PeaceOffered { from: country, to: target });
+                }
+                return;
+            }
+        } else if !ai::accepts_peace(&self.state, &ctx, target, country) {
             self.events.push(GameEvent::PeaceRejected { from: country, to: target });
             return;
         }
@@ -585,6 +752,40 @@ impl Simulation {
             capitulated: c.capitulated,
             casualties: c.casualties,
             war_weariness: c.war_weariness,
+            unit_cards: UnitKind::ALL
+                .iter()
+                .map(|&k| {
+                    let s = k.stats();
+                    UnitCard {
+                        kind: k,
+                        manpower: s.manpower,
+                        equipment: s
+                            .equipment
+                            .iter()
+                            .map(|&(f, need)| (f.key().to_owned(), need, military::eq_get(&c.equipment, f)))
+                            .collect(),
+                        soft_attack: s.soft_attack,
+                        hard_attack: s.hard_attack,
+                        defense: s.defense,
+                        speed_km_day: s.speed_km_day,
+                        days: k.train_days(),
+                        affordable: (k != UnitKind::Fleet || c.coastal) && military::can_afford(c, k, 1.0, c.manpower),
+                    }
+                })
+                .collect(),
+            training: self
+                .state
+                .training
+                .iter()
+                .filter(|t| t.owner as usize == i)
+                .map(|t| TrainingView {
+                    kind: t.kind,
+                    progress: (self.state.tick.saturating_sub(t.start) as f32 / (t.done - t.start).max(1) as f32).min(1.0),
+                    days_left: t.done.saturating_sub(self.state.tick).div_ceil(TICKS_PER_DAY),
+                })
+                .collect(),
+            training_slots: MAX_TRAINING as u32,
+            influence: self.state.diplomacy.influence.get(i).copied().unwrap_or(0.0),
         })
     }
 }
@@ -640,6 +841,33 @@ pub struct CountryDetail {
     pub capitulated: bool,
     pub casualties: f64,
     pub war_weariness: f64,
+    pub unit_cards: Vec<UnitCard>,
+    pub training: Vec<TrainingView>,
+    pub training_slots: u32,
+    pub influence: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitCard {
+    pub kind: UnitKind,
+    pub manpower: f64,
+    /// (teçhizat anahtarı, gereken, eldeki)
+    pub equipment: Vec<(String, f64, f64)>,
+    pub soft_attack: f32,
+    pub hard_attack: f32,
+    pub defense: f32,
+    pub speed_km_day: f32,
+    pub days: u32,
+    pub affordable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingView {
+    pub kind: UnitKind,
+    pub progress: f32,
+    pub days_left: u32,
 }
 
 #[cfg(test)]

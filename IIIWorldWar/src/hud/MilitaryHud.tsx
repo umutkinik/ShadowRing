@@ -118,14 +118,19 @@ export function ConfirmWar() {
   const target = useSim((s) => s.confirmWar);
   const player = useSim((s) => s.player);
   const country = useGame((s) => (target !== null ? s.countries[target] : undefined));
+  const ov = useSim((s) => s.diploOverview);
   if (target === null || !country) return null;
   const name = countryName(country, lang);
   const close = () => useSim.setState({ confirmWar: null });
+  const justified = !!ov?.justifications.some((j) => j.target === target && j.ready);
   return (
     <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-black/60">
       <div className="hud-panel w-[28rem] border-alert-500/50 p-5" data-testid="confirm-war">
         <h2 className="hud-title text-xl !text-alert-500">{t('war.confirmTitle', { name })}</h2>
         <p className="mt-3 text-sm text-olive-400">{t('war.confirmBody', { name })}</p>
+        <p className={`mt-2 text-sm font-semibold ${justified ? 'text-radar-400' : 'text-alert-500'}`}>
+          {t(justified ? 'diplo.warJustified' : 'diplo.warUnjustified')}
+        </p>
         <div className="mt-5 flex justify-end gap-2">
           <button className="hud-btn text-sm" onClick={close}>
             {t('war.cancel')}

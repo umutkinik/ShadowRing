@@ -60,7 +60,7 @@ pub fn supply_level(d: u8) -> f32 {
 
 /// Günlük lojistik: ikmal, takviye, moral toparlanması, ikmalsizlik yıpranması, yakıt tüketimi.
 /// Oyuncu ülkesinin ikmal alanını (harita "İkmal" modu için 0–255) döndürür.
-pub fn daily(st: &mut GameState, ctx: &Ctx, player: Option<u16>) -> Option<Vec<u8>> {
+pub fn daily(st: &mut GameState, ctx: &Ctx, humans: &[u16]) -> Vec<(u16, Vec<u8>)> {
     let nav = ctx.nav;
     let n = st.countries.len();
     // İkmal hesabı gereken ülkeler: birliği olanlar (+ oyuncu)
@@ -68,7 +68,7 @@ pub fn daily(st: &mut GameState, ctx: &Ctx, player: Option<u16>) -> Option<Vec<u
     for u in &st.units {
         need[u.owner as usize] = true;
     }
-    if let Some(p) = player {
+    for &p in humans {
         need[p as usize] = true;
     }
     let owners: Vec<u16> = (0..n as u16).filter(|&i| need[i as usize]).collect();
@@ -122,9 +122,16 @@ pub fn daily(st: &mut GameState, ctx: &Ctx, player: Option<u16>) -> Option<Vec<u
     }
     st.units.retain(|u| u.strength > 0.05 || u.kind == UnitKind::Fleet && u.strength > 0.0);
 
-    player.and_then(|p| by_owner[p as usize]).map(|f| {
-        f.iter()
-            .map(|&d| if d == UNREACHABLE { 0 } else { (supply_level(d) * 255.0).round() as u8 })
-            .collect()
-    })
+    humans
+        .iter()
+        .filter_map(|&p| {
+            by_owner[p as usize].map(|f| {
+                let g = f
+                    .iter()
+                    .map(|&d| if d == UNREACHABLE { 0 } else { (supply_level(d) * 255.0).round() as u8 })
+                    .collect();
+                (p, g)
+            })
+        })
+        .collect()
 }
