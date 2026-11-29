@@ -21,6 +21,7 @@ pub mod country;
 pub mod data;
 pub mod diplomacy;
 pub mod economy;
+pub mod escalation;
 pub mod geo;
 pub mod logistics;
 pub mod map;

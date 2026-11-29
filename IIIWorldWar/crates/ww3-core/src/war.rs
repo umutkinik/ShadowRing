@@ -24,6 +24,12 @@ pub enum GameEvent {
     OfferReceived { from: u16, to: u16, kind: PactKind },
     ObjectiveCompleted { country: u16, kind: String },
     PeaceConference { loser: u16, victor: u16 },
+    /// Gerilim düzeyi yükseldi (1 gergin · 2 kriz · 3 dünya savaşı)
+    TensionLevel { level: u8 },
+    SanctionImposed { from: u16, to: u16 },
+    ArmsSent { from: u16, to: u16 },
+    /// `country`, `with`'in yanında `against`'e karşı savaşa girdi
+    Intervention { country: u16, with: u16, against: u16 },
     PeaceSettled { victor: u16, loser: u16, terms: crate::peace::Terms },
     Victory { country: u16 },
     /// Yapay zekâ ülkeleri arasında pakt (garanti: `a`, `b`'yi garanti eder).
@@ -162,6 +168,7 @@ pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u
             set_rel(st, n, attacker, c, v);
         }
     }
+    st.tension = (st.tension + crate::escalation::war_impact(st, attacker, &defenders)).min(crate::escalation::MAX_TENSION);
     let joined = defenders[1..].to_vec();
     st.wars.push(War { id: st.next_war_id, attackers: vec![attacker], defenders, start_tick: st.tick });
     st.next_war_id += 1;
@@ -232,9 +239,9 @@ pub fn check_capitulation(st: &mut GameState, data: &GameData, nav: &NavGrid, ev
         if c.capitulated || total < 4 || !st.wars.iter().any(|w| w.involves(i as u16)) {
             continue;
         }
-        // Teslimiyet: toprağın %75'i YA DA şehir zafer puanının %60'ı (ve toprağın en az %20'si) düşünce.
+        // Teslimiyet: toprağın %75'i YA DA şehir zafer puanının %60'ı (ve toprağın en az üçte biri) düşünce.
         let vp_total = data.country_vp.get(i).copied().unwrap_or(0);
-        let cities_fallen = vp_total > 0 && lost_vp[i] * 5 >= vp_total * 3 && occupied[i] * 5 >= total;
+        let cities_fallen = vp_total > 0 && lost_vp[i] * 5 >= vp_total * 3 && occupied[i] * 3 >= total;
         if occupied[i] * 4 >= total * 3 || cities_fallen {
             st.countries[i].capitulated = true;
             let me = i as u16;

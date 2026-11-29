@@ -83,9 +83,10 @@ export function ArmyBar() {
 
   return (
     <div
-      className="pointer-events-auto absolute start-1/2 bottom-2 flex max-w-[calc(100vw-42rem)] -translate-x-1/2 gap-1 overflow-x-auto rtl:translate-x-1/2"
+      className="pointer-events-none absolute start-[26.5rem] end-[22.5rem] bottom-14 flex justify-center"
       data-testid="army-bar"
     >
+      <div className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto">
       {armies.map((a) => {
         const active = a.ids.length > 0 && a.ids.every((id) => sel.has(id));
         const stance = stanceOf(a.id);
@@ -135,6 +136,7 @@ export function ArmyBar() {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

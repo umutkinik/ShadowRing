@@ -185,6 +185,7 @@ pub fn resolve(
             c.construction.clear();
             st.annexed.retain(|&(l, _)| l != loser);
             st.annexed.push((loser, victor));
+            crate::escalation::raise(st, 6.0, events);
             st.puppets.retain(|&(p, m)| p != loser && m != loser);
             // İlhak içeride direniş, dışarıda tepki doğurur.
             let v = &mut st.countries[victor as usize];

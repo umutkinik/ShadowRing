@@ -15,6 +15,8 @@ export interface SimState {
   player: number;
   revision: number;
   prices: Float32Array | null;
+  /** Dünya gerilimi (0–100): 25 gergin · 50 kriz · 75 dünya savaşı */
+  tension: number;
   fieldCount: number;
   /** Son tam karedeki ülke verisi (ülke-öncelikli). */
   data: Float32Array | null;
@@ -56,6 +58,7 @@ export const useSim = create<SimState>()((set) => ({
   player: -1,
   revision: 0,
   prices: null,
+  tension: 0,
   fieldCount: 0,
   data: null,
   relations: null,
@@ -81,6 +84,7 @@ export const useSim = create<SimState>()((set) => ({
       paused: f.paused,
       player: f.player,
       prices: f.prices,
+      tension: f.tension,
       ...(f.countries ? { data: f.countries, fieldCount: f.fieldCount, revision: f.revision } : {}),
     })),
 }));

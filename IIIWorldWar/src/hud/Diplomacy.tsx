@@ -22,6 +22,9 @@ const ACTION_ICON: Record<DiploAction, GameIconName> = {
   guarantee: 'shield',
   revokeGuarantee: 'cancel',
   justifyWar: 'megaphone',
+  sanction: 'barbed-wire',
+  liftSanction: 'cancel',
+  sendArms: 'artillery-shell',
 };
 
 function useDiplo(player: number, target: number): DiploView | null {

@@ -77,6 +77,8 @@ pub fn encode_for(sim: &Simulation, speed: Speed, paused: bool, with_countries: 
     for p in st.market.price {
         out.extend_from_slice(&(p as f32).to_le_bytes());
     }
+    // 48: dünya gerilimi (f32)
+    out.extend_from_slice(&st.tension.to_le_bytes());
     out.resize(HEADER_LEN, 0);
 
     let mut row = [0f32; FIELD_COUNT];

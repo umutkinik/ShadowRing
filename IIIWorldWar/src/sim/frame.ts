@@ -38,6 +38,8 @@ export interface SimFrame {
   player: number;
   revision: number;
   prices: Float32Array;
+  /** Dünya gerilimi (0–100) */
+  tension: number;
   fieldCount: number;
   /** Ülke-öncelikli `n * fieldCount` dizi; yalnızca başlık karelerinde `null`. */
   countries: Float32Array | null;
@@ -58,6 +60,7 @@ export function decodeFrame(buf: ArrayBuffer): SimFrame {
     player: dv.getInt16(22, true),
     revision: dv.getUint32(24, true),
     prices: new Float32Array(buf.slice(28, 48)),
+    tension: dv.getFloat32(48, true),
     fieldCount,
     countries: n > 0 ? new Float32Array(buf, FRAME_HEADER, n * fieldCount) : null,
   };
@@ -124,6 +127,10 @@ export type GameEvent =
   | { type: 'objectiveCompleted'; country: number; kind: string }
   | { type: 'victory'; country: number }
   | { type: 'peaceConference'; loser: number; victor: number }
+  | { type: 'tensionLevel'; level: number }
+  | { type: 'sanctionImposed'; from: number; to: number }
+  | { type: 'armsSent'; from: number; to: number }
+  | { type: 'intervention'; country: number; with: number; against: number }
   | { type: 'peaceSettled'; victor: number; loser: number; terms: import('./types').PeaceTermsKind }
   | { type: 'pactSigned'; a: number; b: number; kind: import('./types').PactKind }
   | { type: 'pactBroken'; a: number; b: number; kind: import('./types').PactKind }

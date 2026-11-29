@@ -146,6 +146,13 @@ function Overview({ index, detail }: { index: number; detail: CountryDetail | nu
           tone={relToPlayer >= 15 ? 'good' : relToPlayer <= -15 ? 'bad' : undefined}
         />
       ) : null}
+      {detail && detail.sanctioners.length > 0 && (
+        <Row
+          label={t('sanction.row')}
+          value={t('sanction.value', { n: detail.sanctioners.length, x: formatPercent(detail.sanctionPressure * 0.08, lang, 1) })}
+          tone="bad"
+        />
+      )}
       {detail && detail.annexedBy !== null && (
         <Row label={t('peace.status')} value={t('peace.annexedBy', { a: nameOf(detail.annexedBy) })} tone="bad" />
       )}

@@ -71,6 +71,11 @@ pub enum DiploAction {
     RevokeGuarantee,
     JustifyWar,
     SendAid,
+    /// Ekonomik yaptırım: hedefin büyümesini ve gelirini düşürür
+    Sanction,
+    LiftSanction,
+    /// Savaştaki ülkeye envanterden silah gönder
+    SendArms,
 }
 
 pub const START_INFLUENCE: f32 = 50.0;
@@ -88,6 +93,8 @@ impl DiploAction {
             DiploAction::Guarantee => 20.0,
             DiploAction::JustifyWar => 25.0,
             DiploAction::SendAid => 5.0,
+            DiploAction::Sanction => 20.0,
+            DiploAction::SendArms => 10.0,
             _ => 0.0,
         }
     }
@@ -243,6 +250,11 @@ pub fn blocked(st: &GameState, data: &GameData, from: u16, to: u16, action: Dipl
         A::JustifyWar if st.diplomacy.justifications.iter().any(|j| j.country == from && j.target == to) => {
             Some("already")
         }
+        A::Sanction if crate::escalation::has_sanction(st, from, to) => Some("already"),
+        A::Sanction if ally || bloc_ally => Some("pact"),
+        A::LiftSanction if !crate::escalation::has_sanction(st, from, to) => Some("notActive"),
+        A::SendArms if war => Some("atWar"),
+        A::SendArms if !st.wars.iter().any(|w| w.involves(to)) => Some("notAtWar"),
         A::SendAid if war => Some("atWar"),
         A::SendAid if st.countries[from as usize].treasury < aid_amount(st, from) => Some("noMoney"),
         _ => None,
@@ -321,6 +333,15 @@ pub fn apply(
             });
             st.diplomacy.improving.retain(|&p| p != (from, to));
             add_rel(st, from, to, -10);
+        }
+        A::Sanction => {
+            crate::escalation::impose_sanction(st, from, to, events);
+        }
+        A::LiftSanction => {
+            crate::escalation::lift_sanction(st, from, to);
+        }
+        A::SendArms => {
+            crate::escalation::send_arms(st, from, to, events);
         }
         A::SendAid => {
             let amount = aid_amount(st, from);
@@ -623,6 +644,8 @@ pub fn view(st: &GameState, data: &GameData, player: u16, target: u16) -> Option
         if nap { A::CancelNonAggression } else { A::NonAggression },
         if ally { A::LeaveAlliance } else { A::Alliance },
         if guar { A::RevokeGuarantee } else { A::Guarantee },
+        if crate::escalation::has_sanction(st, player, target) { A::LiftSanction } else { A::Sanction },
+        A::SendArms,
         A::JustifyWar,
     ];
     Some(DiploView {

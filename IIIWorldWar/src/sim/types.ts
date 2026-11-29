@@ -61,7 +61,10 @@ export type DiploAction =
   | 'guarantee'
   | 'revokeGuarantee'
   | 'justifyWar'
-  | 'sendAid';
+  | 'sendAid'
+  | 'sanction'
+  | 'liftSanction'
+  | 'sendArms';
 
 export type PactKind = 'nonAggression' | 'alliance' | 'guarantee';
 
@@ -177,6 +180,8 @@ export interface CountryDetail {
   autoCommand: boolean;
   neighbors: number[];
   armies: { owner: number; id: number; stance: Stance }[];
+  sanctioners: number[];
+  sanctionPressure: number;
   annexedBy: number | null;
   puppetOf: number | null;
   conferences: ConferenceView[];

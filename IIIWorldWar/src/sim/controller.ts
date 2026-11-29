@@ -62,6 +62,14 @@ function describeEvent(e: GameEvent): string {
       return tr('event.objective', { x: tr(`obj.${e.kind}` as MessageKey, { b: '' }).replace(/[:：]\s*$/, '') });
     case 'victory':
       return tr('end.victory');
+    case 'tensionLevel':
+      return tr(`tension.reached.${Math.min(3, Math.max(1, e.level))}` as MessageKey);
+    case 'sanctionImposed':
+      return tr('event.sanction', { a: name(e.from), b: name(e.to) });
+    case 'armsSent':
+      return tr('event.arms', { a: name(e.from), b: name(e.to) });
+    case 'intervention':
+      return tr('event.intervention', { a: name(e.country), b: name(e.with), c: name(e.against) });
     case 'peaceConference':
       return tr('event.conference', { a: name(e.victor), b: name(e.loser) });
     case 'peaceSettled':
@@ -115,6 +123,15 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
             if ((e.type === 'objectiveCompleted' || e.type === 'victory') && e.country !== p) continue;
             if (e.type === 'peaceConference' && e.victor !== p) continue; // sonucu ayrıca duyurulur
+            // Yaptırım / silah yardımı: yalnızca oyuncu ya da savaştığı ülkeler taraf ise
+            if (
+              (e.type === 'sanctionImposed' || e.type === 'armsSent') &&
+              e.from !== p &&
+              e.to !== p &&
+              !s.playerWars.includes(e.from) &&
+              !s.playerWars.includes(e.to)
+            )
+              continue;
             // Şehir düşüşleri: yalnızca oyuncunun savaşlarında bildirilir
             if (e.type === 'cityCaptured' && e.by !== p && e.country !== p && !s.playerWars.includes(e.country)) continue;
             if (e.type === 'victory') useSim.setState({ endScreen: 'victory' });
@@ -136,11 +153,14 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               e.type === 'peaceRejected' ||
               e.type === 'diploRejected' ||
               e.type === 'warThreat' ||
+              e.type === 'tensionLevel' ||
+              (e.type === 'intervention' && e.against === p) ||
+              (e.type === 'sanctionImposed' && e.to === p) ||
               (e.type === 'capitulated' && e.country === p) ||
               (e.type === 'capitalCaptured' && e.country === p) ||
               (e.type === 'cityCaptured' && e.country === p);
             audio.play(
-              e.type === 'warDeclared'
+              e.type === 'warDeclared' || e.type === 'intervention' || e.type === 'tensionLevel'
                 ? 'war'
                 : e.type === 'peaceSigned'
                   ? 'peace'

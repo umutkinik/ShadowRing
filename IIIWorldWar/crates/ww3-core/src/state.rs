@@ -219,6 +219,13 @@ pub struct GameState {
     pub annexed: Vec<(u16, u16)>,
     /// (kukla, efendi)
     pub puppets: Vec<(u16, u16)>,
+    // ---- Tırmanma ----
+    /// Dünya gerilimi (0–100)
+    pub tension: f32,
+    /// Duyurulan son gerilim düzeyi (0–3)
+    pub tension_level: u8,
+    /// (uygulayan, hedef)
+    pub sanctions: Vec<(u16, u16)>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.

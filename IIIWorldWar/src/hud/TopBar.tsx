@@ -7,6 +7,7 @@ import { field, useSim } from '../store/simStore';
 import { Flag, Icon } from './Icon';
 import type { GameIconName } from './gameIcons';
 import { WarBadge } from './MilitaryHud';
+import type { MessageKey } from '../i18n';
 import { SpeedControls } from './SimControls';
 
 function CountrySearch() {
@@ -158,6 +159,38 @@ function PlayerStrip() {
   );
 }
 
+/** Dünya gerilimi: düzey yükseldikçe büyük güçler yaptırımdan müdahaleye tırmanır. */
+function TensionGauge() {
+  const t = useT();
+  const tension = useSim((s) => s.tension);
+  const lvl = tension >= 75 ? 3 : tension >= 50 ? 2 : tension >= 25 ? 1 : 0;
+  const tone = ['#7fd08a', '#e6c777', '#e69a4c', '#e2705c'][lvl];
+  return (
+    <div
+      className="hud-well group relative flex items-center gap-2 px-2 py-1"
+      data-testid="tension"
+      data-level={lvl}
+      title={t('tension.hint')}
+    >
+      <span style={{ color: tone }}>
+        <Icon name="hazard-sign" className="h-5 w-5" />
+      </span>
+      <div className="leading-tight">
+        <div className="hidden text-[calc(0.62rem*var(--text-scale,1))] font-bold tracking-wide whitespace-nowrap text-olive-400 uppercase 2xl:block">{t('tension.title')}</div>
+        <div className="text-[calc(0.8rem*var(--text-scale,1))] font-bold whitespace-nowrap" style={{ color: tone }}>
+          {t(`tension.level.${lvl}` as MessageKey)} · {Math.round(tension)}
+        </div>
+      </div>
+      <div className="relative h-7 w-1.5 bg-ink-800">
+        <div className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${Math.min(100, tension)}%`, background: tone }} />
+      </div>
+      <div className="hud-panel invisible absolute end-0 top-full z-30 mt-1 w-72 p-2 text-[calc(0.74rem*var(--text-scale,1))] leading-snug text-olive-400 group-hover:visible">
+        {t('tension.hint')}
+      </div>
+    </div>
+  );
+}
+
 export function TopBar() {
   const t = useT();
   const setSettingsOpen = useGame((s) => s.setSettingsOpen);
@@ -186,6 +219,7 @@ export function TopBar() {
           {fps} FPS · {cpu.toFixed(1)} ms
         </span>
       )}
+      {phase !== 'menu' && <TensionGauge />}
       <WarBadge enemies={playerWars} />
       <CountrySearch />
       <SpeedControls />

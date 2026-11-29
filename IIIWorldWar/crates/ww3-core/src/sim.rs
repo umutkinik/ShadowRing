@@ -170,6 +170,9 @@ impl Simulation {
             conferences: Vec::new(),
             annexed: Vec::new(),
             puppets: Vec::new(),
+            tension: 15.0, // 2027 dünyası sakin başlamaz
+            tension_level: 0,
+            sanctions: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
         sim.deploy_initial_forces();
@@ -455,8 +458,9 @@ impl Simulation {
         let wars_before = self.state.wars.len();
         war::check_capitulation(&mut self.state, &data, nav, &mut self.events);
         crate::peace::daily(&mut self.state, &data, nav, &humans, &mut self.events);
+        let escalated = crate::escalation::daily(&mut self.state, &data, &humans, &mut self.events);
         let changed = ai::daily_decisions(&mut self.state, &ctx, &humans, &mut self.events);
-        if changed || wars_before != self.state.wars.len() {
+        if changed || escalated || wars_before != self.state.wars.len() {
             self.rebuild_war_matrix();
         }
     }
@@ -496,6 +500,7 @@ impl Simulation {
         #[cfg(not(feature = "parallel"))]
         let trades: Vec<Trade> = self.state.countries.iter_mut().zip(&warring).map(|(c, &w)| economy::daily_update(c, &price, w)).collect();
         economy::update_market(&mut self.state.market, &trades);
+        crate::escalation::apply_sanctions(&mut self.state);
     }
 
     fn apply(&mut self, cmd: Command) {
@@ -620,6 +625,7 @@ impl Simulation {
                 let justified = !self.is_human(country) || crate::diplomacy::has_casus_belli(&self.state, country, target);
                 if let Some(ev) = war::declare_war(&mut self.state, &self.data, country, target) {
                     if !justified {
+                        crate::escalation::raise(&mut self.state, 4.0, &mut self.events);
                         // Gerekçesiz (ani) saldırı: iç istikrar ve dünya kamuoyu bedeli
                         let n = self.data.len();
                         let c = &mut self.state.countries[country as usize];
@@ -924,6 +930,8 @@ impl Simulation {
             auto_command: self.state.auto_command.contains(&(i as u16)),
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
             armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
+            sanctioners: self.state.sanctions.iter().filter(|s| s.1 as usize == i).map(|s| s.0).collect(),
+            sanction_pressure: crate::escalation::pressure(&self.state, i as u16) as f32,
             annexed_by: crate::peace::annexed_by(&self.state, i as u16),
             puppet_of: crate::peace::puppet_of(&self.state, i as u16),
             conferences: crate::peace::views(&self.state, self.data.nav.as_deref(), i as u16),
@@ -994,6 +1002,9 @@ pub struct CountryDetail {
     /// Kara komşuları (ülke indeksleri)
     pub neighbors: Vec<u16>,
     pub armies: Vec<Army>,
+    /// Yaptırım: uygulayanlar ve ekonomik baskı (0..0,6)
+    pub sanctioners: Vec<u16>,
+    pub sanction_pressure: f32,
     pub annexed_by: Option<u16>,
     pub puppet_of: Option<u16>,
     /// Bu ülkenin karar vermesi gereken barış konferansları
