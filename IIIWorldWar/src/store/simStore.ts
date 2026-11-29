@@ -36,6 +36,8 @@ export interface SimState {
   confirmWar: number | null;
   /** Oyuncunun savaşta olduğu ülkeler */
   playerWars: number[];
+  /** Savaş paneli: düşman başına cephe özeti */
+  warSummary: import('../sim/types').WarFront[];
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -61,6 +63,7 @@ export const useSim = create<SimState>()((set) => ({
   eventLog: [],
   confirmWar: null,
   playerWars: [],
+  warSummary: [],
 
   applyFrame: (f) =>
     set(() => ({

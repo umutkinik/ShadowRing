@@ -9,6 +9,7 @@ import { MAP_MODES, useGame } from './store/gameStore';
 import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
 import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
+import { WarPanel } from './hud/WarPanel';
 import { sim } from './sim/controller';
 import { toast, useSim } from './store/simStore';
 import { saveSettings } from './ipc/bridge';
@@ -130,6 +131,7 @@ export default function App() {
           <MapLegend />
           <MapModeBar />
           <UnitPanel />
+          <WarPanel />
           <ConfirmWar />
           <MainMenu />
           <PauseMenu />

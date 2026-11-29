@@ -278,7 +278,28 @@ impl Simulation {
         let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
         let mut captured = Vec::new();
         combat::movement(&mut self.state, &ctx, &mut captured);
+        // Başkent düştü mü? (hücre bu tick'te el değiştirdiyse)
+        for &(cell, by) in &captured {
+            let home = nav.home[cell as usize];
+            if home != 0
+                && home != by + 1
+                && nav.capital[home as usize - 1] == Some(cell)
+                && self.state.controller[cell as usize] == by + 1
+            {
+                self.events.push(GameEvent::CapitalCaptured { by, country: home - 1 });
+            }
+        }
         combat::combat(&mut self.state, &ctx);
+    }
+
+    /// Oyuncunun savaşlarının özeti (savaş paneli).
+    pub fn war_summary(&self, player: u16) -> Vec<war::WarFront> {
+        match self.data.nav.as_deref() {
+            Some(nav) if (player as usize) < self.data.len() => {
+                war::war_summary(&self.state, &self.data, nav, &self.at_war, player)
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Bekleyen yol isteklerini toplu (paralel) A* ile çöz ve birimlere ata.

@@ -14,6 +14,10 @@ export class WasmSim {
    * `WW3E` olay karesi ya da boş dizi.
    */
   takeEvents(): Uint8Array;
+  /**
+   * Oyuncunun savaş özeti (JSON dizi).
+   */
+  warSummary(player: number): string;
   flushCommands(): void;
   /**
    * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
@@ -77,6 +81,7 @@ export interface InitOutput {
   readonly wasmsim_takeEvents: (a: number, b: number) => void;
   readonly wasmsim_tick: (a: number) => number;
   readonly wasmsim_units: (a: number, b: number) => void;
+  readonly wasmsim_warSummary: (a: number, b: number, c: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_export_0: (a: number, b: number) => number;
   readonly __wbindgen_export_1: (a: number, b: number, c: number) => void;

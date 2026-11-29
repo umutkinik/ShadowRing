@@ -62,6 +62,7 @@ pub fn run() {
             commands::sim_command,
             commands::sim_detail,
             commands::sim_relations,
+            commands::sim_war_summary,
             commands::list_mods,
             commands::save_game,
             commands::list_saves,

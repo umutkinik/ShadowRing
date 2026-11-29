@@ -213,6 +213,27 @@ export class WasmSim {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
     }
+    /**
+     * Oyuncunun savaş özeti (JSON dizi).
+     * @param {number} player
+     * @returns {string}
+     */
+    warSummary(player) {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsim_warSummary(retptr, this.__wbg_ptr, player);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export_1(deferred1_0, deferred1_1, 1);
+        }
+    }
     flushCommands() {
         wasm.wasmsim_flushCommands(this.__wbg_ptr);
     }

@@ -286,4 +286,12 @@ export const ar: Messages = {
   'legend.visible': "مرئي",
   'interface.textScale': "حجم النص",
   'interface.textScale.hint': "النص فقط؛ تبقى اللوحات بحجمها. الاختصار: Ctrl/⌘ مع + / −",
+  'event.capital': "{a} استولت على عاصمة {b}!",
+  'warpanel.title': "مجريات الحرب",
+  'warpanel.weHold': "نحتلّه",
+  'warpanel.theyHold': "يحتلّونه",
+  'warpanel.battles': "{n} معارك جارية",
+  'warpanel.units': "{n} وحدة",
+  'warpanel.more': "+{n} أخرى",
+  'warpanel.events': "آخر الأحداث",
 };

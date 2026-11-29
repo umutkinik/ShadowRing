@@ -285,4 +285,12 @@ export const ru: Messages = {
   'legend.visible': "Видно",
   'interface.textScale': "Размер текста",
   'interface.textScale.hint': "Только текст, панели не меняются. Клавиши: Ctrl/⌘ и + / −",
+  'event.capital': "{a} захватила столицу: {b}!",
+  'warpanel.title': "Ход войны",
+  'warpanel.weHold': "Занято нами",
+  'warpanel.theyHold': "Занято ими",
+  'warpanel.battles': "Идёт боёв: {n}",
+  'warpanel.units': "{n} частей",
+  'warpanel.more': "ещё {n}",
+  'warpanel.events': "Последние события",
 };

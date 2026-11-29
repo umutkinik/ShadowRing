@@ -285,4 +285,12 @@ export const tr: Messages = {
   'legend.visible': "Görünür",
   'interface.textScale': "Metin boyutu",
   'interface.textScale.hint': "Yalnızca yazılar; paneller aynı kalır. Kısayol: Ctrl/⌘ ve + / −",
+  'event.capital': "{a}, {b} başkentini ele geçirdi!",
+  'warpanel.title': "Savaş durumu",
+  'warpanel.weHold': "Bizim işgalimiz",
+  'warpanel.theyHold': "Onların işgali",
+  'warpanel.battles': "{n} muharebe sürüyor",
+  'warpanel.units': "{n} birlik",
+  'warpanel.more': "+{n} ülke daha",
+  'warpanel.events': "Son olaylar",
 };

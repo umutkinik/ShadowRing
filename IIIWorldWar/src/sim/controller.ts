@@ -31,6 +31,8 @@ function describeEvent(e: GameEvent): string {
       return tr('event.peaceRejected', { b: name(e.to) });
     case 'capitulated':
       return tr('event.capitulated', { a: name(e.country) });
+    case 'capitalCaptured':
+      return tr('event.capital', { a: name(e.by), b: name(e.country) });
   }
 }
 
@@ -67,7 +69,8 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               (e.type === 'warDeclared' && (e.attacker === p || e.defender === p || e.joined.includes(p))) ||
               (e.type === 'peaceSigned' && (e.a === p || e.b === p)) ||
               e.type === 'peaceRejected' ||
-              (e.type === 'capitulated' && e.country === p);
+              (e.type === 'capitulated' && e.country === p) ||
+              (e.type === 'capitalCaptured' && e.country === p);
             toast(describeEvent(e), involvesPlayer && e.type !== 'peaceSigned' ? 'error' : 'info');
           }
           break;
@@ -102,6 +105,9 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
       void backend.detail(s.player).then((d) => {
         const w = d?.atWarWith ?? [];
         if (w.join() !== useSim.getState().playerWars.join()) useSim.setState({ playerWars: w });
+      });
+      void backend.warSummary(s.player).then((warSummary) => {
+        if (warSummary.length || useSim.getState().warSummary.length) useSim.setState({ warSummary });
       });
     }
   });

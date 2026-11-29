@@ -67,6 +67,15 @@ export interface CountryDetail {
   warWeariness: number;
 }
 
+export interface WarFront {
+  enemy: number;
+  weHold: number;
+  theyHold: number;
+  enemyCasualties: number;
+  enemyUnits: number;
+  enemyCapitulated: boolean;
+}
+
 /** Yol bulma ızgarası (Rust nav::NAV_W/NAV_H) */
 export const NAV_W = 720;
 export const NAV_H = 360;

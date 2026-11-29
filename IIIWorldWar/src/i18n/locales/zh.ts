@@ -286,4 +286,12 @@ export const zh: Messages = {
   'legend.visible': "可见",
   'interface.textScale': "文字大小",
   'interface.textScale.hint': "仅文字，面板大小不变。快捷键：Ctrl/⌘ 加 + / −",
+  'event.capital': "{a}攻占了{b}的首都！",
+  'warpanel.title': "战况",
+  'warpanel.weHold': "我方占领",
+  'warpanel.theyHold': "敌方占领",
+  'warpanel.battles': "{n} 场战斗进行中",
+  'warpanel.units': "{n} 个单位",
+  'warpanel.more': "另有 {n} 国",
+  'warpanel.events': "最新事件",
 };

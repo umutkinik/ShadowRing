@@ -112,7 +112,8 @@ export type GameEvent =
   | { type: 'warDeclared'; attacker: number; defender: number; joined: number[] }
   | { type: 'peaceSigned'; a: number; b: number }
   | { type: 'peaceRejected'; from: number; to: number }
-  | { type: 'capitulated'; country: number };
+  | { type: 'capitulated'; country: number }
+  | { type: 'capitalCaptured'; by: number; country: number };
 
 export type SimMessage =
   | { kind: 'frame'; frame: SimFrame }

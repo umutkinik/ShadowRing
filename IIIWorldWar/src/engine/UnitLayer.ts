@@ -18,7 +18,8 @@ import type { CountryMeta } from '../ipc/types';
 import { U, UF, type UnitsFrame } from '../sim/frame';
 import { politicalColor } from './palette';
 
-const NEAR_LOD_DISTANCE = 26;
+/** Bu mesafeden yakında 3B modeller çizilir (uzaklaştıkça model sayısı azalır, boyutu büyür). */
+const NEAR_LOD_DISTANCE = 85;
 /** Bu mesafeden uzakta tarafsız birimler gizlenir. */
 const DECLUTTER_DISTANCE = 95;
 const COUNTER_H = 24; // px
@@ -355,6 +356,79 @@ const BATTLE_FRAG = /* glsl */ `
   }
 `;
 
+// Akan hareket / saldırı okları (zeminde, +X yönünde uzanan şerit)
+const ARROW_VERT = /* glsl */ `
+  attribute vec4 aArrow; // rgb + dünya uzunluğu
+  varying vec2 vUv;
+  varying vec4 vArrow;
+  void main() {
+    vUv = uv;
+    vArrow = aArrow;
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  }
+`;
+const ARROW_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uWidth; // dünya birimi
+  varying vec2 vUv;
+  varying vec4 vArrow;
+  void main() {
+    float len = max(vArrow.a, 0.001);
+    float along = vUv.x;
+    float across = abs(vUv.y - 0.5) * 2.0;
+    float head = clamp(uWidth * 1.7 / len, 0.05, 0.6);   // ok başının uzunluk oranı
+    float hs = 1.0 - head;
+    float shape = along < hs ? step(across, 0.42) : step(across, (1.0 - along) / head);
+    if (shape < 0.5) discard;
+    // Uca doğru akan şeritler
+    float chev = 0.5 + 0.5 * sin((along * len / uWidth) * 2.2 - uTime * 6.0 - across * 1.4);
+    float edge = along < hs ? smoothstep(0.24, 0.42, across) : 0.0;
+    vec3 col = vArrow.rgb * (0.55 + 0.6 * chev) + edge * 0.25;
+    float a = (0.42 + 0.32 * chev) * smoothstep(0.0, 0.08, along);
+    gl_FragColor = vec4(col, a);
+    #include <colorspace_fragment>
+  }
+`;
+
+// Muharebe efektleri: namlu/patlama parlaması → genişleyen duman (ekrana dönük, zamanla döngüsel)
+const FX_VERT = /* glsl */ `
+  attribute vec4 aInfo; // tohum, boyut çarpanı, -, -
+  uniform vec2 uSize;
+  uniform float uTime;
+  varying vec2 vUv;
+  varying float vT;
+  varying float vSeed;
+  void main() {
+    vUv = uv;
+    vSeed = aInfo.x;
+    vT = fract(uTime * (0.55 + aInfo.x * 0.6) + aInfo.x * 7.31);
+    vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    float grow = 0.35 + 0.9 * smoothstep(0.0, 1.0, vT);
+    mv.xy += position.xy * uSize * aInfo.y * grow;
+    mv.y += uSize.y * vT * 0.5;           // duman yükselir
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const FX_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  varying float vT;
+  varying float vSeed;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    // İlk %18: parlak patlama; sonrası: sönen duman
+    float flash = 1.0 - smoothstep(0.0, 0.18, vT);
+    float body = 1.0 - smoothstep(0.35, 1.0, r);
+    vec3 fire = mix(vec3(1.0, 0.45, 0.1), vec3(1.6, 1.35, 0.8), (1.0 - r) * flash);
+    vec3 smoke = vec3(0.16, 0.15, 0.14) + 0.08 * vSeed;
+    vec3 col = mix(smoke, fire, flash);
+    float a = body * mix(0.55 * (1.0 - vT), 1.0, flash);
+    gl_FragColor = vec4(col, a);
+    #include <colorspace_fragment>
+  }
+`;
+
 function shadowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -375,6 +449,14 @@ export class UnitLayer {
   private shadows!: THREE.InstancedMesh;
   private counters!: THREE.InstancedMesh;
   private battles!: THREE.InstancedMesh;
+  private arrows!: THREE.InstancedMesh;
+  private fx!: THREE.InstancedMesh;
+  private aArrow!: THREE.InstancedBufferAttribute;
+  private aFx!: THREE.InstancedBufferAttribute;
+  private readonly arrowMat: THREE.ShaderMaterial;
+  private readonly fxMat: THREE.ShaderMaterial;
+  private readonly rollQ = new THREE.Quaternion();
+  private readonly xAxis = new THREE.Vector3(1, 0, 0);
   private aInfo!: THREE.InstancedBufferAttribute;
   private aStats!: THREE.InstancedBufferAttribute;
   private aColor!: THREE.InstancedBufferAttribute;
@@ -445,6 +527,23 @@ export class UnitLayer {
       depthWrite: false,
     });
     this.shadowMat = new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false });
+    this.arrowMat = new THREE.ShaderMaterial({
+      vertexShader: ARROW_VERT,
+      fragmentShader: ARROW_FRAG,
+      uniforms: { uTime: { value: 0 }, uWidth: { value: 0.3 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.fxMat = new THREE.ShaderMaterial({
+      vertexShader: FX_VERT,
+      fragmentShader: FX_FRAG,
+      uniforms: { uTime: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
     this.lines = new THREE.LineSegments(
       new THREE.BufferGeometry(),
       new THREE.LineDashedMaterial({ color: 0xe8cf88, dashSize: 0.3, gapSize: 0.18, transparent: true, opacity: 0.7 }),
@@ -486,7 +585,20 @@ export class UnitLayer {
     bgeo.setAttribute('aStats', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4));
     bgeo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
     this.battles = make(bgeo, this.battleMat, 21);
-    this.group.add(this.shadows, ...this.models, this.lines, this.battles, this.counters);
+    const ageo = new THREE.InstancedBufferGeometry().copy(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2) as unknown as THREE.InstancedBufferGeometry,
+    );
+    this.aArrow = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    ageo.setAttribute('aArrow', this.aArrow);
+    this.arrows = make(ageo, this.arrowMat, 3);
+    const fgeo = billboard();
+    this.aFx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4 * 6), 4);
+    fgeo.setAttribute('aInfo', this.aFx);
+    this.fx = new THREE.InstancedMesh(fgeo, this.fxMat, cap * 6);
+    this.fx.count = 0;
+    this.fx.frustumCulled = false;
+    this.fx.renderOrder = 19;
+    this.group.add(this.shadows, this.arrows, ...this.models, this.lines, this.fx, this.battles, this.counters);
     this.capacity = cap;
   }
 
@@ -550,12 +662,16 @@ export class UnitLayer {
     const t = this.progress(performance.now());
     const near = distance < NEAR_LOD_DISTANCE;
     const worldPerPx = (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.max(viewportH, 1);
-    const ch = Math.round((near ? COUNTER_H * 0.85 : COUNTER_H) * this.textScale);
+    const ch = Math.round((near ? COUNTER_H * (0.6 + 0.3 * Math.min(1, distance / NEAR_LOD_DISTANCE)) : COUNTER_H) * this.textScale);
     const cw = Math.round(ch * COUNTER_ASPECT);
     this.counterMat.uniforms.uSize.value.set(cw * worldPerPx, ch * worldPerPx);
     this.counterMat.uniforms.uPx.value.set(cw, ch);
     this.battleMat.uniforms.uSize.value.set(20 * worldPerPx, 20 * worldPerPx);
     this.battleMat.uniforms.uTime.value = time;
+    this.arrowMat.uniforms.uTime.value = time;
+    this.arrowMat.uniforms.uWidth.value = 9 * worldPerPx;
+    this.fxMat.uniforms.uTime.value = time;
+    this.fxMat.uniforms.uSize.value.set(34 * worldPerPx, 34 * worldPerPx);
     const declutter = distance > DECLUTTER_DISTANCE;
     const d = f.data;
 
@@ -606,7 +722,12 @@ export class UnitLayer {
     let nBattles = 0;
     let nShadows = 0;
     const linePts: number[] = [];
-    const modelScale = THREE.MathUtils.clamp(distance * 0.022, 0.1, 0.5);
+    // Modeller uzaklaştıkça büyür (ekranda ~sabit boy), küme başına gösterilen sayı azalır.
+    const modelScale = THREE.MathUtils.clamp(distance * 0.04, 0.14, 3.4);
+    const perCluster = distance < 30 ? 4 : distance < 55 ? 2 : 1;
+    let nArrows = 0;
+    let nFx = 0;
+    const arrowW = 9 * worldPerPx;
     const order = [2, 1, 0, 3, 4, 5]; // baskın tür: zırh > mekanize > piyade > topçu > hava > deniz
 
     for (const c of grid.values()) {
@@ -620,7 +741,7 @@ export class UnitLayer {
       const kind = order.find((k) => c.kinds.includes(k)) ?? c.kinds[0];
       const baseY = kind === 5 ? 0.02 : ground;
 
-      this.m.makeTranslation(c.x, baseY + (near ? modelScale * 0.9 : 0.05), c.z);
+      this.m.makeTranslation(c.x, baseY + (near ? modelScale * 1.05 : 0.05), c.z);
       this.counters.setMatrixAt(nCounters, this.m);
       this.aInfo.setXYZW(nCounters, this.flagTile[c.owner] ?? -1, kind, Math.min(n, 99), c.selected > 0 ? 1 : 0);
       this.aStats.setXYZW(nCounters, c.str / n, c.org / n, c.flags, c.sup / n);
@@ -634,29 +755,94 @@ export class UnitLayer {
         else if (c.x - bx > 180) bx += 360;
         const mx = (c.x + bx) / 2;
         const mz = (c.z + c.battle[1]) / 2;
-        this.m.makeTranslation(mx, this.heightAt(mx, mz) + 0.08, mz);
+        const my = this.heightAt(mx, mz) + 0.08;
+        this.m.makeTranslation(mx, my, mz);
         this.battles.setMatrixAt(nBattles++, this.m);
+        // Patlama / duman: muharebe noktasının çevresinde 5 döngüsel efekt
+        for (let k = 0; k < 5; k++) {
+          const seed = ((c.ids[0] * 0.137 + k * 0.618) % 1 + 1) % 1;
+          const ang = seed * 6.283 + k * 1.9;
+          const rad = (10 + 22 * seed) * worldPerPx;
+          this.m.makeTranslation(mx + Math.cos(ang) * rad, my, mz + Math.sin(ang) * rad);
+          this.fx.setMatrixAt(nFx, this.m);
+          this.aFx.setXYZW(nFx, seed, 0.55 + seed * 0.7, 0, 0);
+          nFx++;
+        }
+      }
+
+      // Kendi birliklerinin hareket (yeşil) / saldırı (kırmızı) okları
+      if (c.flags & UF.OWN && c.flags & (UF.MOVING | UF.ENGAGED)) {
+        const o = this.tracks.get(c.ids[0])!.idx * U.STRIDE;
+        let dx = d[o + U.DEST_LON] - c.x;
+        const dz = -d[o + U.DEST_LAT] - c.z;
+        if (dx > 180) dx -= 360;
+        else if (dx < -180) dx += 360;
+        const full = Math.hypot(dx, dz);
+        if (full > arrowW * 3) {
+          const len = Math.min(full, 16);
+          const ux = dx / full;
+          const uz = dz / full;
+          const start = arrowW * 1.5;
+          const cx = c.x + ux * (start + (len - start) / 2);
+          const cz = c.z + uz * (start + (len - start) / 2);
+          this.q.setFromAxisAngle(this.up, Math.atan2(-uz, ux));
+          this.m.compose(this.v.set(cx, this.heightAt(cx, cz) + 0.05, cz), this.q, this.sc.set(len - start, 1, arrowW));
+          this.arrows.setMatrixAt(nArrows, this.m);
+          const attack = (c.flags & UF.ENGAGED) !== 0;
+          const sel = c.selected > 0 ? 1.25 : 1;
+          if (attack) this.aArrow.setXYZW(nArrows, 0.95 * sel, 0.2 * sel, 0.12 * sel, len - start);
+          else this.aArrow.setXYZW(nArrows, 0.35 * sel, 0.85 * sel, 0.4 * sel, len - start);
+          nArrows++;
+        }
       }
 
       if (near) {
-        const shown = Math.min(n, 4);
+        const shown = Math.min(n, perCluster);
         const cos = Math.cos(c.heading);
         const sin = Math.sin(c.heading);
-        this.q.setFromAxisAngle(this.up, c.heading);
+        const engaged = (c.flags & UF.ENGAGED) !== 0;
+        const moving = (c.flags & UF.MOVING) !== 0;
         for (let i = 0; i < shown; i++) {
-          const k = c.kinds[i];
+          // Tek model gösterilirken baskın tür; değilse sıradaki üyeler
+          const k = shown === 1 ? kind : c.kinds[i];
+          const phase = (c.ids[i] * 0.37) % 6.283;
           const lateral = shown > 1 ? (i % 2 === 0 ? 0.38 : -0.38) * modelScale : 0;
           const back = (Math.floor(i / 2) - (shown > 2 ? 0.5 : 0)) * 0.8 * modelScale;
-          const wx = c.x - back * cos + lateral * sin;
-          const wz = c.z + back * sin + lateral * cos;
-          const gy = k === 5 ? 0.01 : this.heightAt(wx, wz);
+          let wx = c.x - back * cos + lateral * sin;
+          let wz = c.z + back * sin + lateral * cos;
+          let yaw = c.heading;
+          let roll = 0;
+          let lift = 0;
           const s = k === 5 ? modelScale * 1.5 : k === 4 ? modelScale * 0.9 : modelScale;
-          const y = k === 4 ? gy + 1.2 * modelScale + 0.1 : gy;
+          if (k === 4) {
+            // Hava kanadı: hedef üzerinde yatışlı daire çizer
+            const a = time * (engaged ? 1.5 : 0.8) + phase;
+            const r = 0.9 * modelScale;
+            wx += Math.cos(a) * r;
+            wz += Math.sin(a) * r;
+            yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+            roll = -0.55;
+          } else if (k === 5) {
+            roll = Math.sin(time * 1.3 + phase) * 0.07; // dalgada yalpa
+          } else if (engaged) {
+            // Ateş: geri tepme
+            const kick = Math.max(0, Math.sin(time * 7 + phase));
+            const rec = -kick * kick * 0.14 * s;
+            wx += rec * cos;
+            wz -= rec * sin;
+          } else if (moving) {
+            lift = Math.abs(Math.sin(time * 9 + phase)) * 0.018 * s; // yürüyüş sarsıntısı
+          }
+          const gy = k === 5 ? 0.01 : this.heightAt(wx, wz);
+          const y = k === 4 ? gy + 1.2 * modelScale + 0.1 : gy + lift;
+          this.q.setFromAxisAngle(this.up, yaw);
+          if (roll) this.q.multiply(this.rollQ.setFromAxisAngle(this.xAxis, roll));
           this.m.compose(this.v.set(wx, y, wz), this.q, this.sc.setScalar(s));
           this.models[k].setMatrixAt(counts[k], this.m);
           this.models[k].setColorAt(counts[k], this.tints[c.owner + 1] ?? this.tints[0]);
           counts[k]++;
           if (k !== 5) {
+            this.q.setFromAxisAngle(this.up, yaw);
             this.m.compose(this.v.set(wx, gy + 0.008, wz), this.q, this.sc.set(s * 1.3, 1, s * 0.9));
             this.shadows.setMatrixAt(nShadows++, this.m);
           }
@@ -681,6 +867,12 @@ export class UnitLayer {
     this.aInfo.needsUpdate = this.aStats.needsUpdate = this.aColor.needsUpdate = true;
     this.battles.count = nBattles;
     this.battles.instanceMatrix.needsUpdate = true;
+    this.arrows.count = nArrows;
+    this.arrows.instanceMatrix.needsUpdate = true;
+    this.aArrow.needsUpdate = true;
+    this.fx.count = nFx;
+    this.fx.instanceMatrix.needsUpdate = true;
+    this.aFx.needsUpdate = true;
     this.lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
     this.lines.computeLineDistances();
   }
@@ -716,6 +908,8 @@ export class UnitLayer {
     this.battles.geometry.dispose();
     this.counterMat.dispose();
     this.battleMat.dispose();
+    this.arrowMat.dispose();
+    this.fxMat.dispose();
     this.shadowMat.dispose();
     this.lines.geometry.dispose();
   }

@@ -14,6 +14,54 @@ pub enum GameEvent {
     PeaceSigned { a: u16, b: u16 },
     PeaceRejected { from: u16, to: u16 },
     Capitulated { country: u16 },
+    /// `by`, `country`'nin başkentini ele geçirdi.
+    CapitalCaptured { by: u16, country: u16 },
+}
+
+/// Bir savaşın oyuncu açısından özeti (savaş paneli için).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WarFront {
+    pub enemy: u16,
+    /// Düşman topraklarının bizim tarafımızca (biz + müttefikler) tutulan oranı (0..1)
+    pub we_hold: f32,
+    /// Bizim topraklarımızın bu düşman tarafından tutulan oranı (0..1)
+    pub they_hold: f32,
+    pub enemy_casualties: f64,
+    pub enemy_units: u32,
+    pub enemy_capitulated: bool,
+}
+
+/// `player`'ın savaşta olduğu her ülke için cephe özeti.
+pub fn war_summary(st: &GameState, data: &GameData, nav: &NavGrid, at_war: &[bool], player: u16) -> Vec<WarFront> {
+    let n = data.len();
+    let enemies: Vec<u16> = (0..n as u16).filter(|&e| at_war[player as usize * n + e as usize]).collect();
+    if enemies.is_empty() {
+        return Vec::new();
+    }
+    let my_cells = &nav.country_cells[player as usize];
+    enemies
+        .into_iter()
+        .map(|e| {
+            let cells = &nav.country_cells[e as usize];
+            let ours = cells
+                .iter()
+                .filter(|&&c| {
+                    let k = st.controller[c as usize];
+                    k != 0 && k != e + 1 && at_war[(k as usize - 1) * n + e as usize]
+                })
+                .count();
+            let theirs = my_cells.iter().filter(|&&c| st.controller[c as usize] == e + 1).count();
+            WarFront {
+                enemy: e,
+                we_hold: ours as f32 / cells.len().max(1) as f32,
+                they_hold: theirs as f32 / my_cells.len().max(1) as f32,
+                enemy_casualties: st.countries[e as usize].casualties,
+                enemy_units: st.units.iter().filter(|u| u.owner == e).count() as u32,
+                enemy_capitulated: st.countries[e as usize].capitulated,
+            }
+        })
+        .collect()
 }
 
 /// `n*n` savaş matrisi (türetilmiş; kayda yazılmaz, savaşlar değişince yeniden kurulur).

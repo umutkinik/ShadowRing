@@ -286,4 +286,12 @@ export const en = {
   'legend.visible': "Visible",
   'interface.textScale': "Text size",
   'interface.textScale.hint': "Text only — panels keep their size. Shortcut: Ctrl/⌘ and + / −",
+  'event.capital': "{a} captured the capital of {b}!",
+  'warpanel.title': "War overview",
+  'warpanel.weHold': "Occupied by us",
+  'warpanel.theyHold': "Occupied by them",
+  'warpanel.battles': "{n} battles in progress",
+  'warpanel.units': "{n} units",
+  'warpanel.more': "+{n} more",
+  'warpanel.events': "Latest events",
 } as const;

@@ -120,6 +120,12 @@ impl WasmSim {
         self.sim.detail(index as usize).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
     }
 
+    /// Oyuncunun savaş özeti (JSON dizi).
+    #[wasm_bindgen(js_name = warSummary)]
+    pub fn war_summary(&self, player: u32) -> String {
+        serde_json::to_string(&self.sim.war_summary(player as u16)).unwrap_or_else(|_| "[]".into())
+    }
+
     /// İlişki satırı (i8 → u8 olarak; JS tarafında Int8Array ile okunur).
     pub fn relations(&self, index: u32) -> Vec<u8> {
         self.sim.relations_row(index as usize).into_iter().map(|v| v as u8).collect()

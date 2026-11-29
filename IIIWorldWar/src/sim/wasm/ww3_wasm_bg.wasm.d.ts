@@ -19,6 +19,7 @@ export const wasmsim_snapshot: (a: number, b: number, c: number, d: number, e: n
 export const wasmsim_takeEvents: (a: number, b: number) => void;
 export const wasmsim_tick: (a: number) => number;
 export const wasmsim_units: (a: number, b: number) => void;
+export const wasmsim_warSummary: (a: number, b: number, c: number) => void;
 export const __wbindgen_add_to_stack_pointer: (a: number) => number;
 export const __wbindgen_export_0: (a: number, b: number) => number;
 export const __wbindgen_export_1: (a: number, b: number, c: number) => void;

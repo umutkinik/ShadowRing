@@ -30,6 +30,7 @@ export class WorldMap {
   private readonly occTex: THREE.DataTexture;
   private readonly supplyTex: THREE.DataTexture;
   private readonly fogTex: THREE.DataTexture;
+  private readonly sideTex: THREE.DataTexture;
   private quality: Quality | null = null;
   private exaggeration = 1;
 
@@ -107,6 +108,11 @@ export class WorldMap {
     };
     this.supplyTex = r8(0);
     this.fogTex = r8(255);
+    this.sideTex = new THREE.DataTexture(new Uint8Array(nav * 2), NAV_W, NAV_H, THREE.RGFormat, THREE.UnsignedByteType);
+    this.sideTex.magFilter = this.sideTex.minFilter = THREE.LinearFilter;
+    this.sideTex.wrapS = THREE.RepeatWrapping;
+    this.sideTex.unpackAlignment = 1;
+    this.sideTex.needsUpdate = true;
 
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -131,6 +137,7 @@ export class WorldMap {
         uPolitical: { value: this.politicalTex },
         uSupply: { value: this.supplyTex },
         uFog: { value: this.fogTex },
+        uSide: { value: this.sideTex },
         uNavSize: { value: new THREE.Vector2(NAV_W, NAV_H) },
         uFogEnabled: { value: 0 },
         uOverlay: { value: 0 },
@@ -190,6 +197,12 @@ export class WorldMap {
     if (!supply) return;
     (this.supplyTex.image.data as Uint8Array).set(supply);
     this.supplyTex.needsUpdate = true;
+  }
+
+  /** Cephe tarafları: hücre başına [dost, düşman] (0/255). */
+  setSides(rg: Uint8Array) {
+    (this.sideTex.image.data as Uint8Array).set(rg);
+    this.sideTex.needsUpdate = true;
   }
 
   /** Görünürlük ızgarası; `null` → sis kapalı (gözlemci / ülke seçimi). */
@@ -258,6 +271,7 @@ export class WorldMap {
     this.occTex.dispose();
     this.supplyTex.dispose();
     this.fogTex.dispose();
+    this.sideTex.dispose();
     (this.material.uniforms.uNormal.value as THREE.Texture).dispose();
   }
 }

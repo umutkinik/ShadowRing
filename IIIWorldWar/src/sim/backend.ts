@@ -7,7 +7,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { inTauri } from '../ipc/bridge';
 import type { CountryMeta, IdRaster } from '../ipc/types';
-import type { CountryDetail, ModInfo, SaveHeader, SaveInfo, SimCommand } from './types';
+import type { CountryDetail, ModInfo, SaveHeader, SaveInfo, SimCommand, WarFront } from './types';
 
 export type Speed = 1 | 2 | 4;
 
@@ -20,6 +20,7 @@ export interface SimBackend {
   command(cmd: SimCommand): Promise<void>;
   detail(index: number): Promise<CountryDetail | null>;
   relations(index: number): Promise<Int8Array>;
+  warSummary(player: number): Promise<WarFront[]>;
   save(name: string): Promise<SaveInfo>;
   listSaves(): Promise<SaveInfo[]>;
   load(id: string): Promise<void>;
@@ -46,6 +47,7 @@ class TauriBackend implements SimBackend {
   command = (command: SimCommand) => invoke<void>('sim_command', { command });
   detail = (index: number) => invoke<CountryDetail | null>('sim_detail', { index });
   relations = async (index: number) => new Int8Array(await invoke<ArrayBuffer>('sim_relations', { index }));
+  warSummary = (player: number) => invoke<WarFront[]>('sim_war_summary', { player });
   save = (name: string) => invoke<SaveInfo>('save_game', { name });
   listSaves = () => invoke<SaveInfo[]>('list_saves');
   load = (id: string) => invoke<void>('load_game', { id });
@@ -190,6 +192,9 @@ class WasmBackend implements SimBackend {
   async relations(index: number) {
     const u = this.sim.relations(index);
     return new Int8Array(u.buffer, u.byteOffset, u.byteLength);
+  }
+  async warSummary(player: number) {
+    return JSON.parse(this.sim.warSummary(player)) as WarFront[];
   }
   async save(name: string): Promise<SaveInfo> {
     const bytes = this.sim.save(name, Date.now());

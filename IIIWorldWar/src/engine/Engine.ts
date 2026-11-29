@@ -74,6 +74,7 @@ export class Engine {
   /** Bölge görünürlüğü (dost toprak + 1 hücre); katman değişince yeniden kurulur */
   private territoryVis: Uint8Array | null = null;
   private readonly fog = new Uint8Array(NAV_W * NAV_H);
+  private readonly sides = new Uint8Array(NAV_W * NAV_H * 2);
   private fogDirty = true;
   private boxEl: HTMLDivElement;
   private readonly resizeObs: ResizeObserver;
@@ -211,7 +212,7 @@ export class Engine {
           this.territoryVis = null;
           this.fogDirty = true;
         }
-        if (st.phase !== prev.phase || st.player !== prev.player) {
+        if (st.phase !== prev.phase || st.player !== prev.player || st.playerWars !== prev.playerWars) {
           this.territoryVis = null;
           this.fogDirty = true;
         }
@@ -279,6 +280,7 @@ export class Engine {
     const s = useSim.getState();
     if (s.phase !== 'playing' || s.player < 0) {
       this.map.setFog(null);
+      this.map.setSides(this.sides.fill(0));
       return;
     }
     const friendly = new Set<number>([s.player]);
@@ -286,13 +288,21 @@ export class Engine {
     if (u) for (let i = 0; i < u.count; i++) if ((u.data[i * U.STRIDE + U.FLAGS] | 0) & UF.FRIENDLY) friendly.add(u.data[i * U.STRIDE + U.OWNER]);
     if (!this.territoryVis) {
       const occ = s.layers?.controller;
+      const enemies = new Set<number>(s.playerWars);
       const base = new Uint8Array(NAV_W * NAV_H);
+      this.sides.fill(0);
       for (let c = 0; c < base.length; c++) {
         const home = this.navHome[c];
         if (!home) continue;
         const ctrl = occ && occ[c] ? occ[c] : home;
-        if (friendly.has(ctrl - 1)) base[c] = 1;
+        if (friendly.has(ctrl - 1)) {
+          base[c] = 1;
+          this.sides[c * 2] = 255;
+        } else if (enemies.has(ctrl - 1)) {
+          this.sides[c * 2 + 1] = 255;
+        }
       }
+      this.map.setSides(this.sides);
       const vis = new Uint8Array(NAV_W * NAV_H);
       for (let y = 0; y < NAV_H; y++) {
         for (let x = 0; x < NAV_W; x++) {

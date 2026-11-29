@@ -144,6 +144,12 @@ pub fn sim_detail(host: State<SimHost>, index: u16) -> Option<CountryDetail> {
     host.read(|s| s.detail(index as usize)).flatten()
 }
 
+/// Oyuncunun savaşlarının cephe özeti (küçük → JSON).
+#[tauri::command]
+pub fn sim_war_summary(host: State<SimHost>, player: u16) -> Vec<ww3_core::war::WarFront> {
+    host.read(|s| s.war_summary(player)).unwrap_or_default()
+}
+
 /// İlişki satırı: `Int8Array` olarak okunacak ham baytlar.
 #[tauri::command]
 pub fn sim_relations(host: State<SimHost>, index: u16) -> Response {

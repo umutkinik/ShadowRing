@@ -29,6 +29,7 @@ uniform sampler2D uFog;           // görünürlük (1 = görünür)
 uniform ivec2 uNavSize;
 uniform int uFogEnabled;
 uniform int uOverlay;             // 0 yok · 1 ikmal · 2 istihbarat
+uniform sampler2D uSide;          // R = dost kontrolü, G = savaştaki düşman kontrolü (doğrusal filtreli)
 
 in vec2 vGeoUv;
 in vec3 vWorld;
@@ -210,6 +211,20 @@ void main() {
       vec3 sc = mix(vec3(0.78, 0.22, 0.16), vec3(0.95, 0.78, 0.25), smoothstep(0.0, 0.5, s));
       sc = mix(sc, vec3(0.30, 0.72, 0.38), smoothstep(0.5, 1.0, s));
       col = s > 0.004 ? mix(terrain, sc * (0.55 + 0.6 * diffuse), 0.8) : terrain * 0.45;
+    }
+    // Cephe: dost ve düşman kontrolünün buluştuğu yerde parlayan hat; düşman toprağı hafif kızıl
+    vec2 side = texture(uSide, vGeoUv).rg;
+    col = mix(col, vec3(0.75, 0.16, 0.12), side.g * 0.16);
+    // Ekranda sabit kalınlıkta hat: (dost − düşman) sıfır geçişine piksel cinsinden uzaklık
+    float fd = side.r - side.g;
+    float fpx = abs(fd) / max(fwidth(fd), 1e-5);
+    float both = step(0.12, min(side.r, side.g));
+    float glow = (1.0 - smoothstep(2.5, 11.0, fpx)) * both;
+    float core = (1.0 - smoothstep(1.2, 3.2, fpx)) * both;
+    if (glow > 0.0) {
+      float dash = 0.75 + 0.25 * sin((vWorld.x + vWorld.z) * 9.0 - uTime * 5.0);
+      col = mix(col, vec3(0.9, 0.2, 0.08), glow * 0.45);
+      col = mix(col, vec3(1.6, 0.5, 0.16) * dash, core);
     }
     if (id == uHovered) col = mix(col, vec3(1.0), 0.13);
     if (id == uSelected) {
