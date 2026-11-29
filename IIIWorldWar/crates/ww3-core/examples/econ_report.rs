@@ -72,7 +72,9 @@ fn main() {
         let cnt = |k| d.pacts.iter().filter(|p| p.kind == k).count();
         use ww3_core::diplomacy::PactKind as K;
         println!("paktlar: ittifak {}, saldırmazlık {}, garanti {}", cnt(K::Alliance), cnt(K::NonAggression), cnt(K::Guarantee));
-        for p in d.pacts.iter().take(14) {
+        // Garantilerin tümü + ilk 14 diğer pakt
+        let shown = d.pacts.iter().filter(|p| p.kind == K::Guarantee).chain(d.pacts.iter().filter(|p| p.kind != K::Guarantee).take(14));
+        for p in shown {
             println!("   {:?} {} – {} (gün {})", p.kind, sim.state.countries[p.a as usize].iso3, sim.state.countries[p.b as usize].iso3, p.since / 24);
         }
         // Dünya özeti

@@ -100,6 +100,17 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'justificationReady' || e.type === 'unitTrained') && e.country !== p) continue;
             if (e.type === 'peaceOffered' && e.to !== p && e.from !== p) continue;
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
+            // Dünya haberi paktlar: yalnızca oyuncuyu ilgilendirenler bildirilir
+            // (kendisi, komşuları, pakt ortakları ya da savaştığı ülkeler taraf ise).
+            if (e.type === 'pactSigned' || e.type === 'pactBroken') {
+              const near = new Set<number>([
+                p,
+                ...(s.playerDetail?.neighbors ?? []),
+                ...(s.diploOverview?.pacts.map((x) => x.other) ?? []),
+                ...s.playerWars,
+              ]);
+              if (!near.has(e.a) && !near.has(e.b)) continue;
+            }
             const involvesPlayer =
               (e.type === 'warDeclared' && (e.attacker === p || e.defender === p || e.joined.includes(p))) ||
               (e.type === 'peaceSigned' && (e.a === p || e.b === p)) ||

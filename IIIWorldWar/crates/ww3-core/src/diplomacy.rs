@@ -476,28 +476,37 @@ pub fn ai_pacts(st: &mut GameState, data: &GameData, humans: &[u16], events: &mu
                 && evaluate(st, data, b, a, action).is_some_and(|e| e.score >= margin)
         };
         let tick = st.tick;
+        // Garanti: büyük güç, kendinden güçlü bir hasmı olan dost küçük komşusunu / blok ortağını korur.
+        let guarantee = r >= 20
+            && !has_pact(st, a, b, PactKind::Guarantee)
+            && !has_pact(st, a, b, PactKind::Alliance)
+            && !data.military_allies[a as usize * n + b as usize]
+            && ai::power(st, a) > ai::power(st, b) * 2.0
+            // Garantör ya komşudur ya da uzaktan güç yansıtabilen büyük bir ekonomidir
+            && (neighbors || st.countries[a as usize].gdp >= 2e12)
+            // Tehdit somut olmalı: korunan ülkenin, ondan güçlü ve hasım bir komşusu
+            && (0..n as u16).any(|c| {
+                c != a
+                    && c != b
+                    && rel(st, b, c) <= -40
+                    && rel(st, a, c) < 40
+                    && ai::power(st, c) > ai::power(st, b)
+                    && data.nav.as_ref().is_none_or(|nav| nav.neighbors[b as usize].contains(&c))
+            });
         if willing(st, DiploAction::Alliance, 10) {
             st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && ((p.a == a && p.b == b) || (p.a == b && p.b == a))));
             st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Alliance, since: tick });
             add_rel(st, a, b, 10);
             events.push(GameEvent::PactSigned { a, b, kind: PactKind::Alliance });
+        } else if guarantee {
+            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Guarantee, since: tick });
+            add_rel(st, a, b, 10);
+            events.push(GameEvent::PactSigned { a, b, kind: PactKind::Guarantee });
         } else if neighbors && (-45..=30).contains(&r) && willing(st, DiploAction::NonAggression, 0) {
             // Gergin ama düşman olmayan komşular birbirini güvenceye alır
             st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::NonAggression, since: tick });
             add_rel(st, a, b, 10);
             events.push(GameEvent::PactSigned { a, b, kind: PactKind::NonAggression });
-        } else if neighbors
-            && r >= 40
-            && !has_pact(st, a, b, PactKind::Guarantee)
-            && !has_pact(st, a, b, PactKind::Alliance)
-            && !data.military_allies[a as usize * n + b as usize]
-            && ai::power(st, a) > ai::power(st, b) * 3.0
-            && (0..n as u16).any(|c| c != a && rel(st, b, c) <= -60 && ai::power(st, c) > ai::power(st, b))
-        {
-            // Büyük güç, tehdit altındaki dost küçük komşusunu garanti eder
-            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Guarantee, since: tick });
-            add_rel(st, a, b, 10);
-            events.push(GameEvent::PactSigned { a, b, kind: PactKind::Guarantee });
         }
     }
 }

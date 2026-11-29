@@ -811,6 +811,7 @@ impl Simulation {
             training_slots: MAX_TRAINING as u32,
             influence: self.state.diplomacy.influence.get(i).copied().unwrap_or(0.0),
             auto_command: self.state.auto_command.contains(&(i as u16)),
+            neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
         })
     }
 }
@@ -875,6 +876,8 @@ pub struct CountryDetail {
     pub training_slots: u32,
     pub influence: f32,
     pub auto_command: bool,
+    /// Kara komşuları (ülke indeksleri)
+    pub neighbors: Vec<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

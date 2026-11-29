@@ -144,6 +144,7 @@ export interface CountryDetail {
   trainingSlots: number;
   influence: number;
   autoCommand: boolean;
+  neighbors: number[];
 }
 
 export interface WarFront {
