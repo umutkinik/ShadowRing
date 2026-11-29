@@ -231,6 +231,11 @@ pub struct GameState {
     pub nuked: Vec<(u32, u32)>,
     /// Bekleyen misillemeler: (kurban, saldıran)
     pub retaliations: Vec<(u16, u16)>,
+    // ---- Hava / deniz ----
+    /// Denizde nakledilen birlikler (çıkarma)
+    pub transits: Vec<crate::airnaval::Transit>,
+    /// Bombardıman birikimi: (saldıran, hedef, yıkılan fabrika)
+    pub raid_acc: Vec<(u16, u16, f32)>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.

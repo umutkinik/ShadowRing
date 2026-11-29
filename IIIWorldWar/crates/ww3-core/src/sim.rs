@@ -80,6 +80,7 @@ pub enum Command {
     /// Birlikleri orduya bağla (`army = 0`: ordudan çıkar). Ordu yoksa oluşturulur.
     AssignArmy { country: u16, units: Vec<u32>, army: u8 },
     SetArmyStance { country: u16, army: u8, stance: Stance },
+    SetAirMission { country: u16, army: u8, mission: crate::military::AirMission },
     /// Barış konferansı kararı (yalnızca galip).
     PeaceTerms { country: u16, loser: u16, terms: crate::peace::Terms },
     /// Nükleer saldırı (hedef: ızgara hücresi)
@@ -106,6 +107,7 @@ impl Command {
             | Command::AnswerOffer { country, .. }
             | Command::AssignArmy { country, .. }
             | Command::SetArmyStance { country, .. }
+            | Command::SetAirMission { country, .. }
             | Command::PeaceTerms { country, .. }
             | Command::NuclearStrike { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
@@ -140,6 +142,10 @@ pub struct Simulation {
     humans: Vec<u16>,
     /// İnsanlar arası bekleyen ateşkes teklifleri (teklif eden, hedef).
     peace_offers: Vec<(u16, u16)>,
+    /// Ülke başına abluka oranı (günlük türetilir)
+    blockade: Vec<f32>,
+    /// Bu tick oyuncu emriyle yol isteyen birlikler (yol yoksa çıkarma denenir)
+    player_moves: Vec<(u32, u32)>,
 }
 
 impl Simulation {
@@ -177,6 +183,8 @@ impl Simulation {
             tension_level: 0,
             nuked: Vec::new(),
             retaliations: Vec::new(),
+            transits: Vec::new(),
+            raid_acc: Vec::new(),
             sanctions: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
@@ -197,6 +205,8 @@ impl Simulation {
             supply_grids: Vec::new(),
             humans: Vec::new(),
             peace_offers: Vec::new(),
+            blockade: Vec::new(),
+            player_moves: Vec::new(),
             supply_rev: 0,
         }
     }
@@ -409,6 +419,10 @@ impl Simulation {
             }
         }
         combat::combat(&mut self.state, &ctx);
+        if !self.state.transits.is_empty() {
+            let at_war = self.at_war.clone();
+            crate::airnaval::land_transits(&mut self.state, &data, nav, &at_war, &mut self.events);
+        }
     }
 
     /// Oyuncunun savaşlarının özeti (savaş paneli).
@@ -434,7 +448,28 @@ impl Simulation {
                 Domain::Naval => !nav.is_land(c),
                 Domain::Air => true,
             });
-            for ((id, _), path) in pending.into_iter().zip(paths) {
+            let moves = std::mem::take(&mut self.player_moves);
+            // Kara yolu bulunamayan oyuncu emirleri: deniz yoluyla çıkarma dene
+            let mut launched: Vec<(u16, u32, u32, u32)> = Vec::new(); // (ülke, hücre, gün, birlik)
+            let mut failed: Vec<(u16, &'static str)> = Vec::new();
+            for ((id, req), path) in pending.into_iter().zip(paths) {
+                if path.is_none() && req.domain == Domain::Land {
+                    if let Some(&(_, goal)) = moves.iter().find(|m| m.0 == id) {
+                        let at_war = self.at_war.clone();
+                        match crate::airnaval::embark(&mut self.state, &data, nav, &at_war, id, goal) {
+                            Ok(days) => match launched.iter_mut().find(|l| l.0 == req.owner && l.1 == goal) {
+                                Some(l) => l.3 += 1,
+                                None => launched.push((req.owner, goal, days, 1)),
+                            },
+                            Err(why) => {
+                                if !failed.iter().any(|f| f.0 == req.owner) {
+                                    failed.push((req.owner, why));
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let (Some(mut path), Some(u)) = (path, self.state.units.iter_mut().find(|u| u.id == id)) else {
                     continue;
                 };
@@ -442,6 +477,13 @@ impl Simulation {
                 u.path = path;
                 u.progress = 0.0;
                 u.engaged = None;
+            }
+            for (country, cell, days, units) in launched {
+                self.events.push(GameEvent::AmphibiousLaunched { country, cell, days, units });
+            }
+            for (country, why) in failed {
+                // Aynı emirde çıkarma başlatılabildiyse hata bildirme
+                self.events.push(GameEvent::OrderFailed { country, reason: why.into() });
             }
         }
     }
@@ -458,6 +500,10 @@ impl Simulation {
             self.supply_rev = self.supply_rev.wrapping_add(1);
         }
         war::daily_weariness(&mut self.state);
+        crate::airnaval::air_daily(&mut self.state, &data, nav, &at_war, &humans, &mut self.events);
+        let shares = crate::airnaval::blockade(&self.state, &data, nav, &at_war);
+        crate::airnaval::apply_blockade(&mut self.state, &shares, &self.blockade, &mut self.events);
+        self.blockade = shares;
         self.finish_training();
         self.ai_mobilize();
         let wars_before = self.state.wars.len();
@@ -524,6 +570,7 @@ impl Simulation {
                 | Command::AnswerOffer { .. }
                 | Command::AssignArmy { .. }
                 | Command::SetArmyStance { .. }
+                | Command::SetAirMission { .. }
                 | Command::PeaceTerms { .. }
                 | Command::NuclearStrike { .. }
         ) {
@@ -586,6 +633,7 @@ impl Simulation {
                         max_expand: 80_000,
                     };
                     self.pending_paths.push((u.id, req));
+                    self.player_moves.push((u.id, cell));
                 }
             }
             Command::StopUnits { country, units } => {
@@ -608,9 +656,14 @@ impl Simulation {
                     u.army = army;
                 }
                 if army != 0 && !self.state.armies.iter().any(|a| a.owner == country && a.id == army) {
-                    self.state.armies.push(Army { owner: country, id: army, stance: Stance::Manual });
+                    self.state.armies.push(Army { owner: country, id: army, stance: Stance::Manual, mission: Default::default() });
                 }
                 self.prune_armies(country);
+            }
+            Command::SetAirMission { country, army, mission } => {
+                if let Some(a) = self.state.armies.iter_mut().find(|a| a.owner == country && a.id == army) {
+                    a.mission = mission;
+                }
             }
             Command::SetArmyStance { country, army, stance } => {
                 if let Some(a) = self.state.armies.iter_mut().find(|a| a.owner == country && a.id == army) {
@@ -769,7 +822,7 @@ impl Simulation {
             }
         }
         for id in 1..next {
-            self.state.armies.push(Army { owner: country, id, stance: Stance::Manual });
+            self.state.armies.push(Army { owner: country, id, stance: Stance::Manual, mission: Default::default() });
         }
     }
 
@@ -948,6 +1001,8 @@ impl Simulation {
             auto_command: self.state.auto_command.contains(&(i as u16)),
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
             armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
+            blockade: self.blockade.get(i).copied().unwrap_or(0.0),
+            in_transit: self.state.transits.iter().filter(|t| t.unit.owner as usize == i).count() as u32,
             nuked: self.state.nuked.iter().map(|x| x.0).collect(),
             nuclear_armed: crate::nuclear::armed(&self.state, i as u16),
             sanctioners: self.state.sanctions.iter().filter(|s| s.1 as usize == i).map(|s| s.0).collect(),
@@ -1022,6 +1077,9 @@ pub struct CountryDetail {
     /// Kara komşuları (ülke indeksleri)
     pub neighbors: Vec<u16>,
     pub armies: Vec<Army>,
+    /// Abluka oranı (0..1) ve denizde nakledilen birlik sayısı
+    pub blockade: f32,
+    pub in_transit: u32,
     /// Dünyada nükleer saldırıya uğramış hücreler (harita izi)
     pub nuked: Vec<u32>,
     /// Fırlatmaya hazır mı (başlık + füze)

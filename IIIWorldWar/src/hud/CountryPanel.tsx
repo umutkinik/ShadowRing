@@ -146,6 +146,9 @@ function Overview({ index, detail }: { index: number; detail: CountryDetail | nu
           tone={relToPlayer >= 15 ? 'good' : relToPlayer <= -15 ? 'bad' : undefined}
         />
       ) : null}
+      {detail && detail.blockade > 0.05 && (
+        <Row label={t('blockade.row')} value={formatPercent(detail.blockade, lang, 0)} tone="bad" />
+      )}
       {detail && detail.sanctioners.length > 0 && (
         <Row
           label={t('sanction.row')}

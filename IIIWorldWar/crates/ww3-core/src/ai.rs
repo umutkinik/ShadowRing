@@ -183,7 +183,15 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
                     .filter(|e| e.kind == UnitKind::Fleet && ctx.at_war(me, e.owner))
                     .map(|e| e.cell)
                     .filter(|&c| nav.distance(u.cell, c) <= 30.0)
-                    .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b))),
+                    .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b)))
+                    // Düşman filosu yoksa: en yakın düşman limanını ablukaya al
+                    .or_else(|| {
+                        (0..n as u16)
+                            .filter(|&e| ctx.at_war(me, e) && !st.countries[e as usize].capitulated)
+                            .flat_map(|e| nav.ports[e as usize].iter().copied().step_by(3))
+                            .filter(|&c| nav.distance(u.cell, c) <= 60.0 && nav.distance(u.cell, c) > 1.5)
+                            .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b)))
+                    }),
             },
         };
         // Savunma duruşu: düşman hücresine girme; hedefin dost tarafındaki komşu hücrede mevzilen.

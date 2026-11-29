@@ -77,6 +77,18 @@ export function Alerts() {
       },
     });
   }
+  if (detail.inTransit > 0) {
+    alerts.push({ id: 'sea', icon: 'battleship', tone: 'info', text: t('alert.inTransit', { n: detail.inTransit }), act: () => undefined });
+  }
+  if (detail.blockade >= 0.3) {
+    alerts.push({
+      id: 'blockade',
+      icon: 'anchor',
+      tone: 'warn',
+      text: t('alert.blockade', { x: Math.round(detail.blockade * 100) }),
+      act: () => open('overview'),
+    });
+  }
   if (starving > 0) {
     alerts.push({
       id: 'supply',

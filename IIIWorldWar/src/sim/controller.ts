@@ -67,6 +67,20 @@ function describeEvent(e: GameEvent): string {
       const where = city && city.cell === e.cell ? cityName(city, lang) : name(e.target);
       return tr(e.intercepted ? 'event.nukeIntercepted' : 'event.nuke', { a: name(e.by), x: where });
     }
+    case 'airRaid': {
+      const city = cityNear(e.cell, countries[e.target]?.iso3);
+      return tr('event.airRaid', { a: name(e.by), x: city ? cityName(city, lang) : name(e.target), n: Math.floor(e.factories) });
+    }
+    case 'blockade':
+      return tr('event.blockade', { a: name(e.country), x: Math.round(e.share * 100) });
+    case 'amphibiousLaunched':
+      return tr('event.amphibious', { n: e.units, d: e.days });
+    case 'landing':
+      return tr('event.landing', { a: name(e.country) });
+    case 'landingFailed':
+      return tr('event.landingFailed');
+    case 'orderFailed':
+      return tr(`order.fail.${e.reason}` as MessageKey);
     case 'tensionLevel':
       return tr(`tension.reached.${Math.min(3, Math.max(1, e.level))}` as MessageKey);
     case 'sanctionImposed':
@@ -132,6 +146,14 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               if (!e.intercepted) useSim.setState({ blast: { cell: e.cell, nonce: performance.now() } });
               audio.play(e.intercepted ? 'alert' : 'nuke');
             }
+            // Hava / deniz harekâtı: yalnızca oyuncuyu ilgilendirenler
+            if (e.type === 'airRaid' && e.by !== p && e.target !== p) continue;
+            if (e.type === 'blockade' && e.country !== p && !s.playerWars.includes(e.country)) continue;
+            if (
+              (e.type === 'amphibiousLaunched' || e.type === 'landing' || e.type === 'landingFailed' || e.type === 'orderFailed') &&
+              e.country !== p
+            )
+              continue;
             // Yaptırım / silah yardımı: yalnızca oyuncu ya da savaştığı ülkeler taraf ise
             if (
               (e.type === 'sanctionImposed' || e.type === 'armsSent') &&
@@ -164,6 +186,10 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               e.type === 'warThreat' ||
               e.type === 'tensionLevel' ||
               e.type === 'nuclearStrike' ||
+              e.type === 'orderFailed' ||
+              e.type === 'landingFailed' ||
+              (e.type === 'airRaid' && e.target === p) ||
+              (e.type === 'blockade' && e.country === p) ||
               (e.type === 'intervention' && e.against === p) ||
               (e.type === 'sanctionImposed' && e.to === p) ||
               (e.type === 'capitulated' && e.country === p) ||

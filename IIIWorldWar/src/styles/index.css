@@ -169,3 +169,27 @@ html:lang(zh) * {
     transparent 3px
   );
 }
+
+/* Nükleer patlama: ekran parlaması ve sarsıntı */
+@keyframes nuke-flash {
+  0% { background: rgba(255, 255, 255, 0.95); }
+  12% { background: rgba(255, 244, 214, 0.75); }
+  45% { background: rgba(255, 170, 80, 0.22); }
+  100% { background: rgba(255, 140, 60, 0); }
+}
+.nuke-flash {
+  animation: nuke-flash 2.6s ease-out forwards;
+}
+@keyframes nuke-shake {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-7px, 4px); }
+  20% { transform: translate(6px, -5px); }
+  30% { transform: translate(-5px, -3px); }
+  40% { transform: translate(5px, 4px); }
+  55% { transform: translate(-3px, 2px); }
+  70% { transform: translate(2px, -2px); }
+  85% { transform: translate(-1px, 1px); }
+}
+.nuke-shake {
+  animation: nuke-shake 1.5s cubic-bezier(0.2, 0.7, 0.3, 1);
+}

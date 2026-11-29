@@ -205,6 +205,21 @@ pub struct Army {
     pub owner: u16,
     pub id: u8,
     pub stance: Stance,
+    /// Hava ordularının görevi (kara/deniz ordularında kullanılmaz)
+    pub mission: AirMission,
+}
+
+/// Hava görevi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AirMission {
+    /// Yakın destek: yakındaki kara muharebelerine güç katar
+    #[default]
+    Support,
+    /// Hava üstünlüğü: menzildeki düşman hava kanatlarını avlar
+    Superiority,
+    /// Stratejik bombardıman: düşman şehirlerindeki sanayiyi yıkar
+    Strategic,
 }
 
 impl Unit {

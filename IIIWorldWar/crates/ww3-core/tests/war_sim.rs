@@ -236,3 +236,86 @@ fn nuclear_strike_and_retaliation() {
     assert!(nuclear::warheads(&sim.state, pak) < pak_w0, "misilleme bekleniyordu");
     assert!(events.iter().any(|e| matches!(e, GameEvent::NuclearStrike { by, target, .. } if *by == pak && *target == ind)));
 }
+
+/// Hava görevleri, abluka ve çıkarma harekâtı.
+#[test]
+fn air_missions_blockade_and_landing() {
+    use ww3_core::military::AirMission;
+    use ww3_core::{airnaval, nav::Domain};
+    let data = data();
+    let nav = data.nav.clone().unwrap();
+    let iso = |s: &str| data.index_of(s).unwrap() as u16;
+    let (tur, cyp, syr) = (iso("TUR"), iso("CYP"), iso("SYR"));
+    let mut sim = Simulation::new_game(data.clone());
+    sim.queue(Command::SetAiAggression { value: 0.0 });
+    sim.queue(Command::SetPlayer { country: tur });
+    sim.queue(Command::DeclareWar { country: tur, target: cyp });
+    sim.queue(Command::DeclareWar { country: tur, target: syr });
+    sim.step();
+    assert!(sim.at_war(tur, cyp) && sim.at_war(tur, syr));
+
+    // --- Stratejik bombardıman: hava ordusunun görevi değişir, Suriye sanayisi erir
+    let air_army = sim.state.units.iter().find(|u| u.owner == tur && u.kind == UnitKind::AirWing).unwrap().army;
+    assert_ne!(air_army, 0);
+    sim.queue(Command::SetAirMission { country: tur, army: air_army, mission: AirMission::Strategic });
+    let factories = |sim: &Simulation| {
+        [syr, cyp].iter().map(|&c| sim.state.countries[c as usize].mil_factories + sim.state.countries[c as usize].civ_factories).sum::<f64>()
+    };
+    let f0 = factories(&sim);
+
+    // --- Abluka + çıkarma: Kıbrıs'ın bir kıyı hücresi ve önündeki su
+    let target = *nav.country_cells[cyp as usize]
+        .iter()
+        .find(|&&c| nav.neighbors8(c).any(|(x, _)| !nav.is_land(x)) && !sim.state.units.iter().any(|u| u.cell == c))
+        .expect("Kıbrıs'ta boş kıyı hücresi");
+    let land = sim.state.units.iter().find(|u| u.owner == tur && u.kind == UnitKind::Infantry).unwrap().clone();
+    // Donanma yokken çıkarma olmaz
+    let m = ww3_core::war::war_matrix(&sim.state.wars, data.len());
+    for f in sim.state.units.iter_mut().filter(|u| u.owner == tur && u.kind == UnitKind::Fleet) {
+        f.cell = nav.ports[tur as usize][0];
+    }
+    // Birliği kıyıya, filoları Kıbrıs limanının önüne al
+    let coast = *nav.country_cells[tur as usize].iter().find(|&&c| nav.neighbors8(c).any(|(x, _)| !nav.is_land(x))).unwrap();
+    sim.state.units.iter_mut().find(|u| u.id == land.id).unwrap().cell = coast;
+    let unit = sim.state.units.iter().find(|u| u.id == land.id).unwrap().clone();
+    let far = airnaval::landing_days(&sim.state, &data, &nav, &m, &unit, target);
+    let port = nav.ports[cyp as usize][0];
+    for f in sim.state.units.iter_mut().filter(|u| u.owner == tur && u.kind == UnitKind::Fleet) {
+        f.cell = port;
+        f.path.clear();
+    }
+    // Kıbrıs'ın filosu varsa uzaklaştır (deniz üstünlüğü bizde olsun)
+    sim.state.units.retain(|u| !(u.owner == cyp && u.kind.domain() == Domain::Naval));
+    assert!(airnaval::landing_days(&sim.state, &data, &nav, &m, &unit, target).is_ok(), "önce: {far:?}");
+    assert!(airnaval::blockade(&sim.state, &data, &nav, &m)[cyp as usize] > 0.0, "abluka bekleniyordu");
+
+    sim.queue(Command::MoveUnits { country: tur, units: vec![land.id], cell: target });
+    sim.step();
+    let ev = sim.take_events();
+    assert!(
+        ev.iter().any(|e| matches!(e, GameEvent::AmphibiousLaunched { country, cell, .. } if *country == tur && *cell == target)),
+        "çıkarma başlamalıydı: {ev:?}"
+    );
+    assert!(!sim.state.units.iter().any(|u| u.id == land.id), "birlik denizde olmalı");
+    assert_eq!(sim.detail(tur as usize).unwrap().in_transit, 1);
+
+    let mut events = Vec::new();
+    for _ in 0..TICKS_PER_DAY * 6 {
+        sim.step();
+        events.extend(sim.take_events());
+    }
+    // Kıbrıs küçük: çıkarma sürerken teslim olmuş olabilir; birlik yine de karaya çıkmış olmalı
+    let landed = sim.state.units.iter().find(|u| u.id == land.id).expect("birlik karaya çıkmalı");
+    assert_eq!(nav.home[landed.cell as usize], cyp + 1, "Kıbrıs'a çıkmalı");
+    assert!(events.iter().any(|e| matches!(e, GameEvent::Landing { country, .. } if *country == tur)));
+    assert!(sim.state.transits.is_empty());
+
+    // Bombardıman birkaç gün içinde iz bırakır
+    for _ in 0..TICKS_PER_DAY * 10 {
+        sim.step();
+        events.extend(sim.take_events());
+    }
+    // Hedef, menzildeki en değerli düşman şehridir (Şam ya da Lefkoşa)
+    let f1 = factories(&sim);
+    assert!(f1 < f0, "bombardıman sanayiyi eritmeli: {f0} → {f1}");
+}

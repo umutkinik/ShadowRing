@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { sim } from '../sim/controller';
 import { U, UF } from '../sim/frame';
-import type { Stance } from '../sim/types';
+import type { AirMission, Stance } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { useSim } from '../store/simStore';
 
@@ -62,6 +62,8 @@ export function armyName(t: ReturnType<typeof useT>, a: Pick<ArmyInfo, 'id' | 'k
 }
 
 const STANCES: Stance[] = ['manual', 'attack', 'defend'];
+const MISSIONS: AirMission[] = ['support', 'superiority', 'strategic'];
+const MISSION_ICON: Record<AirMission, GameIconName> = { support: 'crossed-swords', superiority: 'jet-fighter', strategic: 'explosion-rays' };
 const STANCE_ICON: Record<Stance, GameIconName> = { manual: 'fist', attack: 'crossed-swords', defend: 'shield' };
 const STANCE_TONE: Record<Stance, string> = { manual: 'text-ink-600', attack: 'text-alert-500', defend: 'text-radar-400' };
 
@@ -79,6 +81,7 @@ export function ArmyBar() {
   const armies = useArmies();
   if (phase !== 'playing' || player < 0 || !armies.length) return null;
   const sel = new Set(selected);
+  const missionOf = (id: number): AirMission => detail?.armies.find((x) => x.id === id)?.mission ?? 'support';
   const stanceOf = (id: number): Stance => detail?.armies.find((x) => x.id === id)?.stance ?? 'manual';
 
   return (
@@ -119,7 +122,28 @@ export function ArmyBar() {
                 </span>
               </span>
             </button>
-            {a.id !== 0 && (
+            {a.id !== 0 && a.kind === 4 && (
+              <button
+                className="flex flex-col items-center justify-center border-s border-white/10 px-1.5 hover:bg-white/5"
+                title={`${t(`air.mission.${missionOf(a.id)}` as MessageKey)} — ${t(`air.missionHint.${missionOf(a.id)}` as MessageKey)}`}
+                data-testid={`air-mission-${a.id}`}
+                data-mission={missionOf(a.id)}
+                onClick={() =>
+                  sim.command({
+                    type: 'setAirMission',
+                    country: player,
+                    army: a.id,
+                    mission: MISSIONS[(MISSIONS.indexOf(missionOf(a.id)) + 1) % MISSIONS.length],
+                  })
+                }
+              >
+                <Icon name={MISSION_ICON[missionOf(a.id)]} className="h-4 w-4 text-brass-300" />
+                <span className="text-[calc(0.58rem*var(--text-scale,1))] font-bold whitespace-nowrap text-brass-300 uppercase">
+                  {t(`air.mission.${missionOf(a.id)}` as MessageKey)}
+                </span>
+              </button>
+            )}
+            {a.id !== 0 && a.kind !== 4 && (
               <button
                 className="flex flex-col items-center justify-center border-s border-white/10 px-1.5 hover:bg-white/5"
                 title={`${t(`army.stance.${stance}` as MessageKey)} — ${t(`army.stanceHint.${stance}` as MessageKey)}`}

@@ -21,6 +21,7 @@ export type SimCommand =
   | { type: 'answerOffer'; country: number; from: number; accept: boolean }
   | { type: 'assignArmy'; country: number; units: number[]; army: number }
   | { type: 'setArmyStance'; country: number; army: number; stance: Stance }
+  | { type: 'setAirMission'; country: number; army: number; mission: AirMission }
   | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind }
   | { type: 'nuclearStrike'; country: number; cell: number };
 
@@ -49,6 +50,7 @@ export interface ConferenceView {
 }
 
 export type Stance = 'manual' | 'attack' | 'defend';
+export type AirMission = 'support' | 'superiority' | 'strategic';
 
 export interface ObjectiveView {
   kind: string;
@@ -193,7 +195,9 @@ export interface CountryDetail {
   influence: number;
   autoCommand: boolean;
   neighbors: number[];
-  armies: { owner: number; id: number; stance: Stance }[];
+  armies: { owner: number; id: number; stance: Stance; mission: AirMission }[];
+  blockade: number;
+  inTransit: number;
   nuked: number[];
   nuclearArmed: boolean;
   sanctioners: number[];

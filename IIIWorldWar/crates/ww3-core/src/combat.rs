@@ -233,9 +233,18 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
         let air = |side_owner: u16| -> f32 {
             st.units
                 .iter()
-                .filter(|u| u.kind == UnitKind::AirWing && u.path.is_empty() && nav.distance(u.cell, target) <= 1.5)
+                .filter(|u| u.kind == UnitKind::AirWing && u.path.is_empty())
+                .filter(|u| nav.distance(u.cell, target) <= crate::airnaval::SUPPORT_RANGE)
                 .filter(|u| u.owner == side_owner || allied(ctx.data, st, u.owner, side_owner))
-                .map(|u| power_vs(u, 0.3) * 0.5)
+                // Üstünlük / bombardıman görevindeki oyuncu kanatları yakın destek vermez
+                .filter(|u| {
+                    u.army == 0
+                        || st.armies.iter().find(|a| a.owner == u.owner && a.id == u.army).is_none_or(|a| {
+                            a.mission == crate::military::AirMission::Support
+                        })
+                })
+                // Muharebenin dibindeyse tam, uzaktan destekte azalan etki
+                .map(|u| power_vs(u, 0.3) * if nav.distance(u.cell, target) <= 1.5 { 0.5 } else { 0.3 })
                 .sum()
         };
         let a_owner = st.units[attackers[0]].owner;

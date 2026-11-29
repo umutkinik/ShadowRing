@@ -26,6 +26,14 @@ pub enum GameEvent {
     PeaceConference { loser: u16, victor: u16 },
     /// Gerilim düzeyi yükseldi (1 gergin · 2 kriz · 3 dünya savaşı)
     TensionLevel { level: u8 },
+    AirRaid { by: u16, target: u16, cell: u32, factories: f32 },
+    Blockade { country: u16, share: f32 },
+    /// Çıkarma başladı (deniz nakli)
+    AmphibiousLaunched { country: u16, cell: u32, days: u32, units: u32 },
+    Landing { country: u16, cell: u32 },
+    LandingFailed { country: u16, cell: u32 },
+    /// Emir uygulanamadı (neden: i18n anahtarı)
+    OrderFailed { country: u16, reason: String },
     NuclearStrike { by: u16, target: u16, cell: u32, intercepted: bool },
     SanctionImposed { from: u16, to: u16 },
     ArmsSent { from: u16, to: u16 },

@@ -100,3 +100,19 @@ export function NuclearUi() {
     </div>
   );
 }
+
+/** Patlama anında ekranı kaplayan beyaz parlama ve kısa sarsıntı. */
+export function BlastFlash() {
+  const blast = useSim((s) => s.blast);
+  useEffect(() => {
+    if (!blast) return;
+    const root = document.querySelector('main');
+    root?.classList.remove('nuke-shake');
+    void (root as HTMLElement | null)?.offsetWidth; // animasyonu yeniden başlat
+    root?.classList.add('nuke-shake');
+    const id = window.setTimeout(() => root?.classList.remove('nuke-shake'), 1600);
+    return () => window.clearTimeout(id);
+  }, [blast]);
+  if (!blast) return null;
+  return <div key={blast.nonce} className="nuke-flash pointer-events-none absolute inset-0 z-[60]" />;
+}

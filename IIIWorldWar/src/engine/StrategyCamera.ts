@@ -54,7 +54,6 @@ export class StrategyCamera {
 
   private clamp(s: CamState) {
     s.distance = THREE.MathUtils.clamp(s.distance, MIN_DISTANCE, MAX_DISTANCE);
-    s.x = THREE.MathUtils.clamp(s.x, -180, 180);
     // Görüş alanı haritanın kuzey/güney kenarını aşmasın (kenarın ötesi boşluk olarak görünür).
     // Kamera hedefin güneyinde durur ve kuzeye bakar: ekranın üstü kuzey, altı güney.
     const tilt = StrategyCamera.tiltFor(s.distance);
@@ -66,6 +65,10 @@ export class StrategyCamera {
     const lo = -90 + north;
     const hi = 90 - south;
     s.z = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(s.z, Math.max(lo, -LAT_LIMIT), Math.min(hi, LAT_LIMIT));
+    // Doğu/batı kenarı: ekranın en geniş yeri uzak (kuzey) kenardır; orada bile ±180° aşılmasın.
+    const farRay = height / Math.cos(Math.min(tilt + half, 1.45));
+    const halfW = farRay * Math.tan(half) * this.camera.aspect;
+    s.x = halfW >= 180 ? 0 : THREE.MathUtils.clamp(s.x, -180 + halfW, 180 - halfW);
   }
 
   /** NDC konumundaki y=0 düzlemi noktası (verilen durum için). */

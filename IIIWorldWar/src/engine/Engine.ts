@@ -397,7 +397,8 @@ export class Engine {
       this.drag = {
         // macOS: Ctrl+tık = sağ tık
         button: e.button === 0 && e.ctrlKey ? 2 : e.button,
-        box: e.button === 0 && e.shiftKey && !e.ctrlKey,
+        // Birlik seçiliyken sol sürükleme haritayı kaydırmaz, kutu seçimi yapar
+        box: e.button === 0 && !e.ctrlKey && (e.shiftKey || (this.commanding() && useSim.getState().selectedUnits.length > 0)),
         startX: e.clientX,
         startY: e.clientY,
         lastNdc: this.toNdc(e.clientX, e.clientY, new THREE.Vector2()),
@@ -413,7 +414,7 @@ export class Engine {
       if (!d) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > DRAG_THRESHOLD_PX) d.moved = true;
       if (!d.moved) return;
-      // Sürükle = haritayı kaydır (her tuş). Shift + sol sürükle = birim kutu seçimi.
+      // Sürükle = haritayı kaydır. Shift + sol sürükle (ya da birlik seçiliyken sol sürükle) = kutu seçimi.
       if (d.box && this.commanding()) {
         const r = c.getBoundingClientRect();
         const [x0, y0] = [d.startX - r.left, d.startY - r.top];
@@ -462,7 +463,13 @@ export class Engine {
           useSim.setState({ selectedUnits: e.shiftKey ? [...new Set([...prev, ...group])] : group });
           return;
         }
-        if (commanding && !e.shiftKey) useSim.setState({ selectedUnits: [] });
+        // Birlik seçiliyken boş haritaya sol tık = hareket / saldırı emri (seçim korunur)
+        if (commanding && useSim.getState().selectedUnits.length > 0) {
+          this.pickRay.setFromCamera(this.toNdc(e.clientX, e.clientY, new THREE.Vector2()), this.cam.camera);
+          const p = this.map.intersect(this.pickRay.ray, this.pickPoint);
+          if (p) void sim.orderMove(p.x, -p.z);
+          return;
+        }
         const id = this.pick(e.clientX, e.clientY);
         useGame.getState().select(id);
       } else if (d.button === 2 && commanding && useSim.getState().selectedUnits.length) {

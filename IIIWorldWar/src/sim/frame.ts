@@ -128,6 +128,12 @@ export type GameEvent =
   | { type: 'victory'; country: number }
   | { type: 'peaceConference'; loser: number; victor: number }
   | { type: 'tensionLevel'; level: number }
+  | { type: 'airRaid'; by: number; target: number; cell: number; factories: number }
+  | { type: 'blockade'; country: number; share: number }
+  | { type: 'amphibiousLaunched'; country: number; cell: number; days: number; units: number }
+  | { type: 'landing'; country: number; cell: number }
+  | { type: 'landingFailed'; country: number; cell: number }
+  | { type: 'orderFailed'; country: number; reason: string }
   | { type: 'nuclearStrike'; by: number; target: number; cell: number; intercepted: boolean }
   | { type: 'sanctionImposed'; from: number; to: number }
   | { type: 'armsSent'; from: number; to: number }

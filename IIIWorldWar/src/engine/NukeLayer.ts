@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { NAV_H, NAV_W } from '../sim/types';
 
-const BLAST_SECONDS = 9;
+const BLAST_SECONDS = 16;
+const SHOCK_SECONDS = 4.5;
 
 const BLAST_VERT = /* glsl */ `
   uniform float uSize;
@@ -12,30 +13,94 @@ const BLAST_VERT = /* glsl */ `
     vUv = uv;
     vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
     mv.xy += position.xy * uSize;
-    mv.y += uSize * 0.35;
+    mv.y += uSize * 0.42; // taban yere otursun
     gl_Position = projectionMatrix * mv;
   }
 `;
+// Türbülanslı ateş topu → mantar bulutu: fbm gürültüsüyle kıvrılan şapka, sap ve taban toz eteği.
 const BLAST_FRAG = /* glsl */ `
-  uniform float uT; // 0..1
+  uniform float uT;    // 0..1
+  uniform float uSeed;
   varying vec2 vUv;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float a = 0.5, v = 0.0;
+    for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+    return v;
+  }
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
-    // Mantar: geniş şapka + ince sap
-    float cap = length(vec2(p.x, (p.y - 0.35) * 1.5));
-    float stem = max(abs(p.x) * 3.2, abs(p.y + 0.35) * 1.25);
-    float rise = smoothstep(0.0, 0.35, uT);
-    float shape = min(cap / (0.25 + 0.55 * rise), stem / (0.55 * rise + 0.1));
-    float body = 1.0 - smoothstep(0.75, 1.0, shape);
-    float flash = (1.0 - smoothstep(0.0, 0.12, uT)) * (1.0 - smoothstep(0.0, 1.0, length(p)));
-    float heat = 1.0 - smoothstep(0.05, 0.5, uT);
-    vec3 fire = mix(vec3(1.0, 0.42, 0.08), vec3(1.8, 1.6, 1.2), heat * (1.0 - shape));
-    vec3 smoke = vec3(0.20, 0.18, 0.17);
-    vec3 col = mix(smoke, fire, heat) + vec3(2.5) * flash;
-    float a = max(body * (1.0 - smoothstep(0.7, 1.0, uT)), flash);
+    float t = uT;
+    float rise = smoothstep(0.0, 0.28, t);
+    float grow = smoothstep(0.0, 0.55, t);
+    // Yukarı doğru kaynayan gürültü (şapkada dışa, sapta yukarı akar)
+    float n = fbm(p * 3.2 + vec2(uSeed, -t * 3.0));
+    float n2 = fbm(p * 7.0 + vec2(-uSeed, -t * 5.0));
+
+    // Şapka: yükselip genişleyen, altı içe kıvrık elips
+    float capY = mix(-0.55, 0.42, rise);
+    float capR = mix(0.16, 0.66, grow);
+    vec2 q = vec2(p.x, (p.y - capY) * mix(1.2, 1.75, grow));
+    float dc = length(q) / capR + (n - 0.5) * 0.55 + (n2 - 0.5) * 0.18;
+    float cap = 1.0 - smoothstep(0.72, 1.0, dc);
+    // Şapkanın altındaki girdap halkası
+    float roll = 1.0 - smoothstep(0.0, 0.35, abs(length(vec2(abs(p.x) - capR * 0.55, (p.y - capY + capR * 0.28) * 1.6)) - capR * 0.22) / capR);
+    cap = max(cap, roll * 0.85 * grow);
+
+    // Sap: tabana doğru genişler, gürültüyle dalgalanır
+    float stemW = 0.085 + 0.05 * n + 0.16 * smoothstep(-0.35, -1.0, p.y);
+    float stem = (1.0 - smoothstep(0.65, 1.0, abs(p.x + (n2 - 0.5) * 0.05) / stemW)) * step(p.y, capY) * rise;
+
+    // Taban: yere yayılan toz ve ateş eteği
+    float skirtW = 0.25 + 0.7 * smoothstep(0.0, 0.4, t);
+    float skirt = 1.0 - smoothstep(0.55, 1.0, length(vec2(p.x / skirtW, (p.y + 0.93) / (0.10 + 0.08 * n))));
+
+    float body = max(cap, max(stem, skirt * 0.9));
+    float heat = 1.0 - smoothstep(0.18, 0.72, t);
+    float core = 1.0 - smoothstep(0.0, 0.85, dc);
+    // Sıcak çekirdek beyaz-sarı, kenarlar turuncu-kızıl; soğudukça kurum rengi
+    vec3 fire = mix(vec3(0.85, 0.16, 0.03), vec3(2.6, 2.0, 1.1), pow(core, 0.8) * heat + 0.25 * n2 * heat);
+    vec3 smoke = mix(vec3(0.07, 0.06, 0.06), vec3(0.46, 0.41, 0.36), n) * (0.55 + 0.7 * clamp(p.y - capY + 0.45, 0.0, 1.0));
+    vec3 col = mix(smoke, fire, clamp(heat * (0.55 + 0.9 * core), 0.0, 1.0));
+    // Soğuyan bulutun içinde hâlâ kızaran damarlar
+    col += vec3(2.2, 0.6, 0.1) * pow(n2, 2.2) * (1.0 - smoothstep(0.4, 0.95, t)) * body;
+    // İlk an: her şeyi yutan beyaz parlama + hale
+    float flash = (1.0 - smoothstep(0.0, 0.07, t)) * (1.0 - smoothstep(0.0, 1.3, length(p)));
+    float halo = (1.0 - smoothstep(0.0, 0.3, t)) * (1.0 - smoothstep(0.2, 1.4, length(p - vec2(0.0, capY)))) * 0.5;
+    col += vec3(3.5) * flash + vec3(1.8, 1.0, 0.4) * halo;
+    float fade = 1.0 - smoothstep(0.72, 1.0, t);
+    float a = max(max(body * fade, flash), halo);
     if (a < 0.01) discard;
     gl_FragColor = vec4(col, a);
     #include <colorspace_fragment>
+  }
+`;
+
+// Yerde yayılan şok dalgası halkası + ısı parlaması
+const SHOCK_FRAG = /* glsl */ `
+  uniform float uT; // 0..1
+  varying vec2 vUv;
+  void main() {
+    float r = length(vUv * 2.0 - 1.0);
+    float front = mix(0.05, 0.95, sqrt(uT));
+    float ring = (1.0 - smoothstep(0.0, 0.07, abs(r - front))) * (1.0 - uT);
+    float scorch = (1.0 - smoothstep(0.0, front, r)) * (1.0 - smoothstep(0.0, 0.5, uT)) * 0.55;
+    float a = max(ring * 0.9, scorch);
+    if (a < 0.01 || r > 1.0) discard;
+    gl_FragColor = vec4(mix(vec3(1.6, 0.6, 0.15), vec3(2.2, 2.0, 1.6), ring), a);
+    #include <colorspace_fragment>
+  }
+`;
+const SHOCK_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
@@ -61,7 +126,11 @@ export function cellCenter(cell: number): [number, number] {
 export class NukeLayer {
   readonly group = new THREE.Group();
   private readonly scars: THREE.InstancedMesh;
-  private readonly blasts: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; start: number }[] = [];
+  private readonly blasts: {
+    mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    shock: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    start: number;
+  }[] = [];
   private readonly m = new THREE.Matrix4();
   private key = '';
 
@@ -97,7 +166,7 @@ export class NukeLayer {
     const mat = new THREE.ShaderMaterial({
       vertexShader: BLAST_VERT,
       fragmentShader: BLAST_FRAG,
-      uniforms: { uT: { value: 0 }, uSize: { value: 1 } },
+      uniforms: { uT: { value: 0 }, uSize: { value: 1 }, uSeed: { value: Math.random() * 50 } },
       transparent: true,
       depthTest: false,
       depthWrite: false,
@@ -106,8 +175,22 @@ export class NukeLayer {
     mesh.position.set(lon, this.heightAt(lon, -lat), -lat);
     mesh.frustumCulled = false;
     mesh.renderOrder = 30;
-    this.group.add(mesh);
-    this.blasts.push({ mesh, start: now });
+    const shock = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        vertexShader: SHOCK_VERT,
+        fragmentShader: SHOCK_FRAG,
+        uniforms: { uT: { value: 0 } },
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    shock.position.set(lon, this.heightAt(lon, -lat) + 0.03, -lat);
+    shock.frustumCulled = false;
+    shock.renderOrder = 4;
+    this.group.add(shock, mesh);
+    this.blasts.push({ mesh, shock, start: now });
   }
 
   /** Etkin patlama var mı (kare yeniden çizilmeli). */
@@ -116,15 +199,22 @@ export class NukeLayer {
       const b = this.blasts[i];
       const t = (now - b.start) / BLAST_SECONDS;
       if (t >= 1) {
-        this.group.remove(b.mesh);
+        this.group.remove(b.mesh, b.shock);
         b.mesh.geometry.dispose();
         b.mesh.material.dispose();
+        b.shock.geometry.dispose();
+        b.shock.material.dispose();
         this.blasts.splice(i, 1);
         continue;
       }
       b.mesh.material.uniforms.uT.value = t;
       // Uzaktan da görülsün: boyut kamera uzaklığıyla büyür
-      b.mesh.material.uniforms.uSize.value = Math.max(3, distance * 0.16) * (0.6 + 0.6 * Math.min(1, t * 3));
+      b.mesh.material.uniforms.uSize.value = Math.max(4, distance * 0.24);
+      // Şok dalgası: ilk saniyelerde yerde hızla yayılır
+      const st = Math.min(1, (now - b.start) / SHOCK_SECONDS);
+      b.shock.material.uniforms.uT.value = st;
+      b.shock.scale.setScalar(Math.max(8, distance * 0.5));
+      b.shock.visible = st < 1;
     }
     return this.blasts.length > 0;
   }
@@ -135,6 +225,8 @@ export class NukeLayer {
     for (const b of this.blasts) {
       b.mesh.geometry.dispose();
       b.mesh.material.dispose();
+      b.shock.geometry.dispose();
+      b.shock.material.dispose();
     }
   }
 }

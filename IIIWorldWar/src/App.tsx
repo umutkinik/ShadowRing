@@ -13,7 +13,7 @@ import { RightStack } from './hud/RightStack';
 import { ArmyBar } from './hud/Armies';
 import { EndScreen } from './hud/Objectives';
 import { PeaceConference } from './hud/Peace';
-import { NuclearUi } from './hud/Nuclear';
+import { BlastFlash, NuclearUi } from './hud/Nuclear';
 import { MultiplayerDialog } from './hud/Multiplayer';
 import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
@@ -187,6 +187,7 @@ export default function App() {
           <ConfirmWar />
           <MultiplayerDialog />
           <NuclearUi />
+          <BlastFlash />
           <PeaceConference />
           <EndScreen />
           <MainMenu />

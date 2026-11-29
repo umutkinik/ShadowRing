@@ -16,6 +16,7 @@
 //! `parallel` özelliği (varsayılan) rayon ile çok çekirdekli çalışır; WASM derlemesinde kapalıdır.
 
 pub mod ai;
+pub mod airnaval;
 pub mod combat;
 pub mod country;
 pub mod data;

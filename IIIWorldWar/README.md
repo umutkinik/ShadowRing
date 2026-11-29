@@ -206,9 +206,9 @@ sunar; gerekirse `slim_countries.py` kaynağı değiştirilerek seçilebilir.
 | Çift tık | Ülkeye odaklan |
 | WASD / oklar · R/F | Kaydır · yakınlaş/uzaklaş |
 | F1–F7 | Siyasi / Arazi / Bölgesel / Ekonomi / Diplomasi / İkmal / İstihbarat |
-| Sürükle (her tuş) | Haritayı kaydır |
+| Sürükle | Haritayı kaydır (birlik seçiliyken sol sürükleme kutu seçimi yapar; sağ/orta sürükleme kaydırır) |
 | Sol tık · Shift+sürükle | Ülke/birlik seç · birlik kutu seçimi |
-| Sağ tık (macOS: Ctrl+tık) | Seçili birliklere hareket / saldırı emri |
+| Birlik seçiliyken sol tık (ya da sağ tık) | Hareket / saldırı emri · Esc: seçimi kaldır |
 | Boşluk · 1 / 2 / 3 | Duraklat/devam · hız 1x / 2x / 4x |
 | Ctrl+S | Hızlı kayıt |
 | Esc | Seçimi kaldır → duraklatma menüsü (kaydet / yükle / ayarlar) |
