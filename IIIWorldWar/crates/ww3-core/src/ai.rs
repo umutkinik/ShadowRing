@@ -214,6 +214,28 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &m
                     continue;
                 }
                 // Yıllık ~%30 × saldırganlık
+                // İnsan hedefe baskın yok: önce gerekçe üretilir (oyuncu uyarılır), hazır olunca saldırılır.
+                if humans.contains(&b) {
+                    if crate::diplomacy::has_casus_belli(st, a, b) {
+                        if let Some(ev) = declare_war(st, ctx.data, a, b) {
+                            events.push(ev);
+                            changed = true;
+                        }
+                    } else if !st.diplomacy.justifications.iter().any(|j| j.country == a && j.target == b)
+                        && st.next_random() < 0.5 * aggression / 365.0
+                    {
+                        let tick = st.tick;
+                        st.diplomacy.justifications.push(crate::diplomacy::Justification {
+                            country: a,
+                            target: b,
+                            start: tick,
+                            done: tick + 30 * 24,
+                            announced: true,
+                        });
+                        events.push(GameEvent::WarThreat { from: a, to: b });
+                    }
+                    continue;
+                }
                 if st.next_random() < 0.3 * aggression / 365.0 {
                     if let Some(ev) = declare_war(st, ctx.data, a, b) {
                         events.push(ev);

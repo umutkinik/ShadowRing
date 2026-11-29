@@ -43,7 +43,20 @@ pub struct Diplomacy {
     /// (geliştiren, hedef)
     pub improving: Vec<(u16, u16)>,
     pub justifications: Vec<Justification>,
+    /// Yapay zekâdan insan oyunculara bekleyen teklifler.
+    pub offers: Vec<Offer>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+    pub from: u16,
+    pub to: u16,
+    pub kind: PactKind,
+    pub expires: u32,
+}
+
+pub const OFFER_VALID_DAYS: u32 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -366,6 +379,71 @@ pub fn daily(st: &mut GameState, events: &mut Vec<GameEvent>) {
         tick < j.done + JUSTIFICATION_VALID_DAYS * 24 && !dead[j.target as usize] && !dead[j.country as usize]
     });
     st.diplomacy.pacts.retain(|p| !dead[p.a as usize] && !dead[p.b as usize]);
+    st.diplomacy.offers.retain(|o| tick < o.expires && !dead[o.from as usize] && !dead[o.to as usize]);
+}
+
+/// Yapay zekâ ülkeleri insan oyunculara pakt / ittifak teklif eder (oyuncu başına tek bekleyen teklif).
+pub fn ai_offers(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut Vec<GameEvent>) {
+    let n = data.len() as u16;
+    for &h in humans {
+        if st.countries[h as usize].capitulated || st.diplomacy.offers.iter().any(|o| o.to == h) {
+            continue;
+        }
+        // Günde ~%4: bir aday seç
+        if st.next_random() > 0.04 {
+            continue;
+        }
+        let mut best: Option<(i32, u16, PactKind)> = None;
+        for c in 0..n {
+            if c == h || humans.contains(&c) || st.countries[c as usize].capitulated || opposed(st, h, c) {
+                continue;
+            }
+            for (action, kind) in [(DiploAction::Alliance, PactKind::Alliance), (DiploAction::NonAggression, PactKind::NonAggression)] {
+                if blocked_ignoring_cost(st, data, h, c, action) {
+                    continue;
+                }
+                let r = rel(st, h, c) as i32;
+                // Saldırmazlık yalnızca gergin-ama-düşman-olmayan ilişkilerde anlamlı
+                if kind == PactKind::NonAggression && !(-40..=40).contains(&r) {
+                    continue;
+                }
+                if let Some(ev) = evaluate(st, data, h, c, action) {
+                    let bonus = if kind == PactKind::Alliance { 20 } else { 0 };
+                    if ev.score >= 10 && best.is_none_or(|b| ev.score + bonus > b.0) {
+                        best = Some((ev.score + bonus, c, kind));
+                    }
+                }
+            }
+        }
+        if let Some((_, c, kind)) = best {
+            st.diplomacy.offers.push(Offer { from: c, to: h, kind, expires: st.tick + OFFER_VALID_DAYS * 24 });
+            events.push(GameEvent::OfferReceived { from: c, to: h, kind });
+        }
+    }
+}
+
+fn blocked_ignoring_cost(st: &GameState, data: &GameData, from: u16, to: u16, action: DiploAction) -> bool {
+    matches!(blocked(st, data, from, to, action), Some(w) if w != "noInfluence")
+}
+
+/// Oyuncunun yapay zekâ teklifine yanıtı.
+pub fn answer_offer(st: &mut GameState, to: u16, from: u16, accept: bool, events: &mut Vec<GameEvent>) {
+    let Some(i) = st.diplomacy.offers.iter().position(|o| o.to == to && o.from == from) else { return };
+    let o = st.diplomacy.offers.remove(i);
+    if !accept {
+        add_rel(st, from, to, -5);
+        return;
+    }
+    if opposed(st, from, to) {
+        return;
+    }
+    if o.kind == PactKind::Alliance {
+        st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && ((p.a == from && p.b == to) || (p.a == to && p.b == from))));
+    }
+    st.diplomacy.pacts.push(Pact { a: to, b: from, kind: o.kind, since: st.tick });
+    add_rel(st, from, to, if o.kind == PactKind::Alliance { 20 } else { 10 });
+    let action = if o.kind == PactKind::Alliance { DiploAction::Alliance } else { DiploAction::NonAggression };
+    events.push(GameEvent::DiploAccepted { from: to, to: from, action });
 }
 
 /// Savaş başladığında: taraflar arasındaki paktlar ve gerekçe düşer.
@@ -495,6 +573,17 @@ pub struct DiploOverview {
     pub pacts: Vec<PactView>,
     pub improving: Vec<u16>,
     pub justifications: Vec<JustView>,
+    pub offers: Vec<OfferView>,
+    /// Bize karşı savaş gerekçesi üreten ülkeler
+    pub threats: Vec<JustView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferView {
+    pub from: u16,
+    pub kind: PactKind,
+    pub days_left: u32,
 }
 
 pub fn overview(st: &GameState, player: u16) -> Option<DiploOverview> {
@@ -507,6 +596,20 @@ pub fn overview(st: &GameState, player: u16) -> Option<DiploOverview> {
         pacts: pacts_of(st, player),
         improving: st.diplomacy.improving.iter().filter(|p| p.0 == player).map(|p| p.1).collect(),
         justifications: st.diplomacy.justifications.iter().filter(|j| j.country == player).map(|j| just_view(st, j)).collect(),
+        offers: st
+            .diplomacy
+            .offers
+            .iter()
+            .filter(|o| o.to == player)
+            .map(|o| OfferView { from: o.from, kind: o.kind, days_left: o.expires.saturating_sub(st.tick).div_ceil(24) })
+            .collect(),
+        threats: st
+            .diplomacy
+            .justifications
+            .iter()
+            .filter(|j| j.target == player)
+            .map(|j| JustView { target: j.country, ..just_view(st, j) })
+            .collect(),
     })
 }
 

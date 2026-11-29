@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { countryName, formatNumber, useLang, useT } from '../i18n';
-import { describeEvent } from '../sim/controller';
+import { describeEvent, sim } from '../sim/controller';
 import { U, UF } from '../sim/frame';
 import { useGame } from '../store/gameStore';
 import { useSim } from '../store/simStore';
@@ -27,6 +27,35 @@ function HoldBar({ value, tone, label }: { value: number; tone: 'us' | 'them'; l
       </div>
       <span className="w-8 shrink-0 text-end font-mono text-ink-100">{pct}%</span>
     </div>
+  );
+}
+
+/** Orduyu Genelkurmay'a (yapay zekâ) devret. */
+export function AutoCommandToggle() {
+  const t = useT();
+  const player = useSim((s) => s.player);
+  const on = useSim((s) => !!s.playerDetail?.autoCommand);
+  if (player < 0) return null;
+  return (
+    <button
+      className="hud-well flex w-full items-center gap-2 px-2 py-1.5 text-start hover:brightness-125"
+      data-testid="auto-command"
+      title={t('auto.hint')}
+      onClick={() => sim.command({ type: 'setAutoCommand', country: player, on: !on })}
+    >
+      <Icon name="chess-knight" className={`h-5 w-5 shrink-0 ${on ? 'text-radar-400' : 'text-brass-400'}`} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-ink-100">{t('auto.title')}</span>
+        <span className="block text-[calc(0.68rem*var(--text-scale,1))] leading-tight text-olive-400">{t('auto.hint')}</span>
+      </span>
+      <span
+        className={`shrink-0 border px-2 py-0.5 text-xs font-bold ${
+          on ? 'border-radar-400/60 text-radar-400' : 'border-white/20 text-ink-600'
+        }`}
+      >
+        {t(on ? 'auto.on' : 'auto.off')}
+      </span>
+    </button>
   );
 }
 
@@ -62,7 +91,7 @@ export function WarPanel() {
 
   return (
     <aside
-      className="hud-panel pointer-events-auto absolute end-2 top-16 w-[21rem] overflow-hidden"
+      className="hud-panel pointer-events-auto shrink-0 overflow-hidden"
       data-testid="war-panel"
     >
       <button
@@ -78,7 +107,8 @@ export function WarPanel() {
         )}
       </button>
       {open && (
-        <div className="max-h-[calc(100vh-16rem)] space-y-2 overflow-y-auto p-2">
+        <div className="space-y-2 p-2">
+          <AutoCommandToggle />
           {rows.map((f) => {
             const c = countries[f.enemy];
             return (

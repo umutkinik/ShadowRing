@@ -9,11 +9,32 @@ import { MAP_MODES, useGame } from './store/gameStore';
 import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
 import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
-import { WarPanel } from './hud/WarPanel';
+import { RightStack } from './hud/RightStack';
 import { Alerts } from './hud/Alerts';
 import { sim } from './sim/controller';
 import { toast, useSim } from './store/simStore';
 import { saveSettings } from './ipc/bridge';
+import { audio, bindAudio } from './audio/audio';
+import { U, UF } from './sim/frame';
+
+bindAudio();
+
+function useAudio() {
+  const vol = useGame((s) => s.settings.audio);
+  useEffect(() => audio.setVolumes(vol), [vol]);
+  const atWar = useSim((s) => s.phase === 'playing' && s.playerWars.length > 0);
+  const units = useSim((s) => s.units);
+  useEffect(() => {
+    let n = 0;
+    if (atWar && units) {
+      for (let i = 0; i < units.count; i++) {
+        const f = units.data[i * U.STRIDE + U.FLAGS] | 0;
+        if (f & UF.OWN && f & UF.ENGAGED) n++;
+      }
+    }
+    audio.setWarState(atWar, n);
+  }, [atWar, units]);
+}
 
 /** 1080p → 1.0, 1440p → ~1.33, 2160p → 2.0 (CSS piksel yüksekliğine göre). */
 function autoUiScale() {
@@ -118,6 +139,7 @@ export default function App() {
   useUiScale();
   useHotkeys();
   usePauseMenuFreeze();
+  useAudio();
   const ready = useGame((s) => s.stage === 'ready');
 
   return (
@@ -132,7 +154,7 @@ export default function App() {
           <MapLegend />
           <MapModeBar />
           <UnitPanel />
-          <WarPanel />
+          <RightStack />
           <Alerts />
           <ConfirmWar />
           <MainMenu />

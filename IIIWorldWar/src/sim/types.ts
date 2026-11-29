@@ -16,7 +16,9 @@ export type SimCommand =
   | { type: 'proposePeace'; country: number; target: number }
   | { type: 'setAiAggression'; value: number }
   | { type: 'diplo'; country: number; target: number; action: DiploAction }
-  | { type: 'cancelTraining'; country: number; index: number };
+  | { type: 'cancelTraining'; country: number; index: number }
+  | { type: 'setAutoCommand'; country: number; on: boolean }
+  | { type: 'answerOffer'; country: number; from: number; accept: boolean };
 
 export type DiploAction =
   | 'improveRelations'
@@ -70,6 +72,9 @@ export interface DiploOverview {
   pacts: PactView[];
   improving: number[];
   justifications: JustView[];
+  offers: { from: number; kind: PactKind; daysLeft: number }[];
+  /** Bize karşı savaş hazırlayanlar (target = hazırlayan ülke) */
+  threats: JustView[];
 }
 
 export interface UnitCard {
@@ -138,6 +143,7 @@ export interface CountryDetail {
   training: { kind: import('./frame').UnitKindId; progress: number; daysLeft: number }[];
   trainingSlots: number;
   influence: number;
+  autoCommand: boolean;
 }
 
 export interface WarFront {

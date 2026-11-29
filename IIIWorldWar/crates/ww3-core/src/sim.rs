@@ -73,6 +73,10 @@ pub enum Command {
     /// Diplomatik eylem (bkz. `diplomacy::DiploAction`).
     Diplo { country: u16, target: u16, action: crate::diplomacy::DiploAction },
     CancelTraining { country: u16, index: u32 },
+    /// Orduyu yapay zekâ yönetsin (oyuncu yine de elle emir verebilir).
+    SetAutoCommand { country: u16, on: bool },
+    /// Yapay zekâdan gelen teklife yanıt.
+    AnswerOffer { country: u16, from: u16, accept: bool },
 }
 
 impl Command {
@@ -90,7 +94,9 @@ impl Command {
             | Command::DeclareWar { country, .. }
             | Command::ProposePeace { country, .. }
             | Command::Diplo { country, .. }
-            | Command::CancelTraining { country, .. } => Some(*country),
+            | Command::CancelTraining { country, .. }
+            | Command::SetAutoCommand { country, .. }
+            | Command::AnswerOffer { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
         }
     }
@@ -150,6 +156,7 @@ impl Simulation {
                 ..Default::default()
             },
             training: Vec::new(),
+            auto_command: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
         sim.deploy_initial_forces();
@@ -314,6 +321,8 @@ impl Simulation {
         self.state.tick += 1;
         if self.state.tick % TICKS_PER_DAY == 0 {
             crate::diplomacy::daily(&mut self.state, &mut self.events);
+            let humans = self.human_list();
+            crate::diplomacy::ai_offers(&mut self.state, &self.data, &humans, &mut self.events);
             if let Some(nav) = self.data.nav.clone() {
                 self.military_daily(&nav);
             }
@@ -325,7 +334,9 @@ impl Simulation {
     /// Saatlik askeri adım: yapay zekâ planı → toplu A* → hareket → muharebe.
     fn military_tick(&mut self, nav: &NavGrid) {
         let data = self.data.clone();
-        let humans = self.human_list();
+        // Otomatik komutaya devredilen insan orduları da yapay zekâca yönetilir.
+        let humans: Vec<u16> =
+            self.human_list().into_iter().filter(|c| !self.state.auto_command.contains(c)).collect();
         if self.state.tick % ai::PLAN_INTERVAL_TICKS == 0 {
             let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
             for o in ai::plan(&self.state, &ctx, &humans) {
@@ -462,6 +473,8 @@ impl Simulation {
                 | Command::SetAiAggression { .. }
                 | Command::Diplo { .. }
                 | Command::CancelTraining { .. }
+                | Command::SetAutoCommand { .. }
+                | Command::AnswerOffer { .. }
         ) {
             return self.apply_military(cmd);
         }
@@ -532,6 +545,15 @@ impl Simulation {
             }
             Command::Recruit { country, kind } => self.train(country, kind),
             Command::CancelTraining { country, index } => self.cancel_training(country, index as usize),
+            Command::SetAutoCommand { country, on } => {
+                self.state.auto_command.retain(|&c| c != country);
+                if on && (country as usize) < self.data.len() {
+                    self.state.auto_command.push(country);
+                }
+            }
+            Command::AnswerOffer { country, from, accept } => {
+                crate::diplomacy::answer_offer(&mut self.state, country, from, accept, &mut self.events);
+            }
             Command::Diplo { country, target, action } => {
                 crate::diplomacy::apply(&mut self.state, &self.data, country, target, action, &mut self.events);
             }
@@ -786,6 +808,7 @@ impl Simulation {
                 .collect(),
             training_slots: MAX_TRAINING as u32,
             influence: self.state.diplomacy.influence.get(i).copied().unwrap_or(0.0),
+            auto_command: self.state.auto_command.contains(&(i as u16)),
         })
     }
 }
@@ -845,6 +868,7 @@ pub struct CountryDetail {
     pub training: Vec<TrainingView>,
     pub training_slots: u32,
     pub influence: f32,
+    pub auto_command: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

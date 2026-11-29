@@ -207,6 +207,8 @@ pub struct GameState {
     // ---- Oynanış: diplomasi + eğitim kuyruğu ----
     pub diplomacy: crate::diplomacy::Diplomacy,
     pub training: Vec<Training>,
+    /// Ordusunu yapay zekâya ("Genelkurmay") devreden insan oyuncular.
+    pub auto_command: Vec<u16>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.

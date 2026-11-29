@@ -24,6 +24,7 @@ function mergeSettings(partial: Partial<GameSettings> | null | undefined): GameS
     display: { ...DEFAULT_SETTINGS.display, ...partial?.display },
     graphics: { ...DEFAULT_SETTINGS.graphics, ...partial?.graphics },
     interface: { ...DEFAULT_SETTINGS.interface, ...partial?.interface },
+    audio: { ...DEFAULT_SETTINGS.audio, ...partial?.audio },
   };
 }
 

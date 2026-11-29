@@ -104,12 +104,28 @@ impl Default for InterfaceSettings {
     }
 }
 
+/// Ses düzeyleri (0–1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AudioSettings {
+    pub master: f32,
+    pub music: f32,
+    pub sfx: f32,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self { master: 0.8, music: 0.6, sfx: 0.8 }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GameSettings {
     pub display: DisplaySettings,
     pub graphics: GraphicsSettings,
     pub interface: InterfaceSettings,
+    pub audio: AudioSettings,
 }
 
 impl GameSettings {
@@ -131,6 +147,10 @@ impl GameSettings {
         if !SUPPORTED_LANGUAGES.contains(&i.language.as_str()) {
             i.language = DEFAULT_LANGUAGE.into();
         }
+        let a = &mut self.audio;
+        a.master = finite_or(a.master, 0.8).clamp(0.0, 1.0);
+        a.music = finite_or(a.music, 0.6).clamp(0.0, 1.0);
+        a.sfx = finite_or(a.sfx, 0.8).clamp(0.0, 1.0);
         let [w, h] = &mut self.display.windowed_size;
         *w = (*w).clamp(1280, 7680);
         *h = (*h).clamp(720, 4320);

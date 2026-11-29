@@ -19,6 +19,9 @@ pub enum GameEvent {
     DiploAccepted { from: u16, to: u16, action: crate::diplomacy::DiploAction },
     DiploRejected { from: u16, to: u16, action: crate::diplomacy::DiploAction },
     JustificationReady { country: u16, target: u16 },
+    /// Yapay zekâ `to`'ya karşı savaş hazırlığına başladı.
+    WarThreat { from: u16, to: u16 },
+    OfferReceived { from: u16, to: u16, kind: PactKind },
     UnitTrained { country: u16, kind: crate::military::UnitKind },
     Capitulated { country: u16 },
     /// `by`, `country`'nin başkentini ele geçirdi.

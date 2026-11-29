@@ -118,7 +118,9 @@ export type GameEvent =
   | { type: 'diploAccepted'; from: number; to: number; action: import('./types').DiploAction }
   | { type: 'diploRejected'; from: number; to: number; action: import('./types').DiploAction }
   | { type: 'justificationReady'; country: number; target: number }
-  | { type: 'unitTrained'; country: number; kind: UnitKindId };
+  | { type: 'unitTrained'; country: number; kind: UnitKindId }
+  | { type: 'warThreat'; from: number; to: number }
+  | { type: 'offerReceived'; from: number; to: number; kind: import('./types').PactKind };
 
 export type SimMessage =
   | { kind: 'frame'; frame: SimFrame }

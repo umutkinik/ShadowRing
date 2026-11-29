@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { audio } from '../audio/audio';
 import { saveSettings, inTauri } from '../ipc/bridge';
 import { DEFAULT_SETTINGS, type GameSettings } from '../ipc/types';
 import { LANGUAGES, useT } from '../i18n';
@@ -32,7 +33,7 @@ function ModsTab() {
   );
 }
 
-type Tab = 'display' | 'graphics' | 'interface' | 'mods';
+type Tab = 'display' | 'graphics' | 'interface' | 'audio' | 'mods';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -165,6 +166,7 @@ export function SettingsMenu() {
               ['display', t('settings.tab.display')],
               ['graphics', t('settings.tab.graphics')],
               ['interface', t('settings.tab.interface')],
+              ['audio', t('settings.tab.audio')],
               ['mods', t('settings.tab.mods')],
             ] as [Tab, string][]
           ).map(([id, label]) => (
@@ -282,6 +284,27 @@ export function SettingsMenu() {
           )}
 
           {tab === 'mods' && <ModsTab />}
+
+          {tab === 'audio' && (
+            <>
+              {(['master', 'music', 'sfx'] as const).map((k) => (
+                <Field key={k} label={t(`audio.${k}`)}>
+                  <Slider
+                    value={d.audio[k]}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(v) => {
+                      patch('audio', { [k]: v });
+                      audio.setVolumes({ ...d.audio, [k]: v }); // canlı önizleme
+                    }}
+                    format={(v) => `${Math.round(v * 100)}%`}
+                  />
+                </Field>
+              ))}
+              <div className="pt-2 text-xs text-ink-600">{t('audio.hint')}</div>
+            </>
+          )}
 
           {tab === 'interface' && (
             <>

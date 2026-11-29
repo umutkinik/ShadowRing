@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { countryName, useLang, useT } from '../i18n';
 import { U, UF } from '../sim/frame';
 import { useGame } from '../store/gameStore';
-import { useSim } from '../store/simStore';
+import { toast, useSim } from '../store/simStore';
 
 import { Icon } from './Icon';
 import type { GameIconName } from './gameIcons';
@@ -65,13 +65,16 @@ export function Alerts() {
       });
     }
   }
-  if (atWar && idle.length > 0) {
+  if (atWar && idle.length > 0 && !detail.autoCommand) {
     alerts.push({
       id: 'idle',
       icon: 'flag-objective',
       tone: 'warn',
       text: t('alert.idleUnits', { n: idle.length }),
-      act: () => useSim.setState({ selectedUnits: idle }),
+      act: () => {
+        useSim.setState({ selectedUnits: idle });
+        toast(t('alert.idleHint'));
+      },
     });
   }
   if (starving > 0) {

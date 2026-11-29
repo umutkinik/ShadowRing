@@ -50,6 +50,7 @@ export interface GameSettings {
     edgePan: boolean;
     cameraPanSpeed: number;
   };
+  audio: { master: number; music: number; sfx: number };
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -64,6 +65,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     showFps: false,
   },
   interface: { uiScale: 0, textScale: 1.15, language: 'en', edgePan: false, cameraPanSpeed: 1 },
+  audio: { master: 0.8, music: 0.6, sfx: 0.8 },
 };
 
 export interface AppInfo {

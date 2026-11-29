@@ -7,6 +7,7 @@ import { toast, useSim } from '../store/simStore';
 import { createBackend, type SimBackend, type Speed } from './backend';
 import { decodeMessage, type GameEvent } from './frame';
 import { lonLatToCell, type SimCommand } from './types';
+import { audio } from '../audio/audio';
 import { countryName, normalizeLanguage, translator, type MessageKey } from '../i18n';
 
 const t = () => translator(normalizeLanguage(useGame.getState().settings.interface.language));
@@ -41,6 +42,10 @@ function describeEvent(e: GameEvent): string {
       return tr('event.diploRejected', { b: name(e.to), x: tr(`diplo.act.${e.action}` as MessageKey) });
     case 'justificationReady':
       return tr('event.justified', { b: name(e.target) });
+    case 'warThreat':
+      return tr('event.warThreat', { a: name(e.from), b: name(e.to) });
+    case 'offerReceived':
+      return tr('event.offer', { a: name(e.from), x: tr(`diplo.pact.${e.kind}` as MessageKey) });
     case 'unitTrained':
       return tr('event.trained', { x: tr(`unit.${e.kind}` as MessageKey) });
   }
@@ -79,13 +84,28 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'diploAccepted' || e.type === 'diploRejected') && e.from !== p) continue;
             if ((e.type === 'justificationReady' || e.type === 'unitTrained') && e.country !== p) continue;
             if (e.type === 'peaceOffered' && e.to !== p && e.from !== p) continue;
+            if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
             const involvesPlayer =
               (e.type === 'warDeclared' && (e.attacker === p || e.defender === p || e.joined.includes(p))) ||
               (e.type === 'peaceSigned' && (e.a === p || e.b === p)) ||
               e.type === 'peaceRejected' ||
               e.type === 'diploRejected' ||
+              e.type === 'warThreat' ||
               (e.type === 'capitulated' && e.country === p) ||
               (e.type === 'capitalCaptured' && e.country === p);
+            audio.play(
+              e.type === 'warDeclared'
+                ? 'war'
+                : e.type === 'peaceSigned'
+                  ? 'peace'
+                  : e.type === 'diploAccepted'
+                    ? 'accept'
+                    : e.type === 'diploRejected' || e.type === 'peaceRejected'
+                      ? 'reject'
+                      : e.type === 'unitTrained'
+                        ? 'trained'
+                        : 'alert',
+            );
             toast(describeEvent(e), involvesPlayer && e.type !== 'peaceSigned' ? 'error' : 'info');
           }
           break;
@@ -187,6 +207,7 @@ export const sim = {
   async orderMove(lon: number, lat: number) {
     const s = useSim.getState();
     if (s.player < 0 || !s.selectedUnits.length) return;
+    audio.play('order');
     await need().command({ type: 'moveUnits', country: s.player, units: s.selectedUnits, cell: lonLatToCell(lon, lat) });
   },
 

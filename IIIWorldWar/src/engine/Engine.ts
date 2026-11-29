@@ -59,7 +59,7 @@ export class Engine {
   private readonly pointerNdc = new THREE.Vector2(0, 0);
   private pointerPx: [number, number] | null = null;
   private pointerDirty = false;
-  private drag: { button: number; startX: number; startY: number; lastNdc: THREE.Vector2; moved: boolean } | null =
+  private drag: { button: number; box: boolean; startX: number; startY: number; lastNdc: THREE.Vector2; moved: boolean } | null =
     null;
   private readonly pickRay = new THREE.Raycaster();
   private readonly pickPoint = new THREE.Vector3();
@@ -355,7 +355,9 @@ export class Engine {
     const onDown = (e: PointerEvent) => {
       c.setPointerCapture(e.pointerId);
       this.drag = {
-        button: e.button,
+        // macOS: Ctrl+tık = sağ tık
+        button: e.button === 0 && e.ctrlKey ? 2 : e.button,
+        box: e.button === 0 && e.shiftKey && !e.ctrlKey,
         startX: e.clientX,
         startY: e.clientY,
         lastNdc: this.toNdc(e.clientX, e.clientY, new THREE.Vector2()),
@@ -371,8 +373,8 @@ export class Engine {
       if (!d) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > DRAG_THRESHOLD_PX) d.moved = true;
       if (!d.moved) return;
-      // Oyunda: sol sürükle = kutu seçimi; sağ/orta sürükle = kaydır. Menü/seçim ekranında her tuş kaydırır.
-      if (d.button === 0 && this.commanding()) {
+      // Sürükle = haritayı kaydır (her tuş). Shift + sol sürükle = birim kutu seçimi.
+      if (d.box && this.commanding()) {
         const r = c.getBoundingClientRect();
         const [x0, y0] = [d.startX - r.left, d.startY - r.top];
         const [x1, y1] = this.pointerPx;
@@ -399,11 +401,10 @@ export class Engine {
       const r = c.getBoundingClientRect();
       const [sx, sy] = [e.clientX - r.left, e.clientY - r.top];
       const commanding = this.commanding();
-      if (d.button === 0 && d.moved && commanding) {
+      if (d.box && d.moved && commanding) {
         // Kutu seçimi
         const ids = this.units.pickRect(d.startX - r.left, d.startY - r.top, sx, sy);
-        const prev = e.shiftKey ? useSim.getState().selectedUnits : [];
-        useSim.setState({ selectedUnits: [...new Set([...prev, ...ids])] });
+        useSim.setState({ selectedUnits: ids });
         return;
       }
       if (d.moved) return;
