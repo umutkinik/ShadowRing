@@ -67,6 +67,15 @@ fn world_war_scenario() {
     eprintln!("{days} gün savaş: {el:?} ({:.1} ms/gün)", el.as_secs_f64() * 1000.0 / days as f64);
     assert!(matches!(events[0], GameEvent::WarDeclared { attacker, defender, .. } if attacker == rus && defender == ukr));
 
+    // Başkent olayı yalnızca başkent gerçekten el değiştirdiğinde üretilir: aynı ülke için art arda
+    // gelen iki olayın ele geçireni farklı olmalı (aynı işgalci başkentten her geçtiğinde yinelenmez).
+    let mut last_captor = std::collections::BTreeMap::new();
+    for e in &events {
+        if let GameEvent::CapitalCaptured { by, country } = e {
+            assert_ne!(last_captor.insert(*country, *by), Some(*by), "başkent olayı yinelendi: {e:?}");
+        }
+    }
+
     let ukr_cells = &data.nav.as_ref().unwrap().country_cells[ukr as usize];
     let occupied = ukr_cells.iter().filter(|&&c| sim.state.controller[c as usize] != ukr + 1).count();
     let moving = sim.state.units.iter().filter(|u| u.owner == rus && !u.path.is_empty()).count();

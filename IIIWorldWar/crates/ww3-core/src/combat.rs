@@ -142,7 +142,10 @@ pub fn movement(st: &mut GameState, ctx: &Ctx, captured: &mut Vec<(u32, u16)>) {
         }
     }
     // Ele geçirme: savaştaki düşman kontrolündeki hücre, girilince el değiştirir.
-    for &(cell, owner) in captured.iter() {
+    // `captured` çıkışta yalnızca bu tick'te GERÇEKTEN el değiştiren hücreleri içerir
+    // (girilen her hücreyi değil — yoksa "başkent düştü" olayı her geçişte yinelenir).
+    let entered = std::mem::take(captured);
+    for &(cell, owner) in entered.iter() {
         let ctrl = st.controller[cell as usize];
         if ctrl == 0 || ctrl == owner + 1 {
             continue;
@@ -153,6 +156,7 @@ pub fn movement(st: &mut GameState, ctx: &Ctx, captured: &mut Vec<(u32, u16)>) {
             let new = if home != 0 && home != ctrl && allied(ctx.data, st, owner, home - 1) { home } else { owner + 1 };
             st.controller[cell as usize] = new;
             st.control_rev = st.control_rev.wrapping_add(1);
+            captured.push((cell, owner));
         }
     }
 }
