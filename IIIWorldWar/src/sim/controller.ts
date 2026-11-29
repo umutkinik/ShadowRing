@@ -1,24 +1,78 @@
 // Oyun akışı denetleyicisi: arka ucu başlatır, kareleri store'a aktarır ve yüksek seviyeli
 // eylemleri (yeni oyun, ülke seç, hız, kayıt) sunar. React bileşenleri yalnızca buradan konuşur.
 
-import type { CountryMeta } from '../ipc/types';
+import type { CountryMeta, IdRaster } from '../ipc/types';
 import { useGame } from '../store/gameStore';
 import { toast, useSim } from '../store/simStore';
 import { createBackend, type SimBackend, type Speed } from './backend';
-import { decodeFrame } from './frame';
-import type { SimCommand } from './types';
-import { normalizeLanguage, translator } from '../i18n';
+import { decodeMessage, type GameEvent } from './frame';
+import { lonLatToCell, type SimCommand } from './types';
+import { countryName, normalizeLanguage, translator } from '../i18n';
 
 const t = () => translator(normalizeLanguage(useGame.getState().settings.interface.language));
 
 let backend: SimBackend | null = null;
 
-export async function initSim(countries: CountryMeta[]) {
-  backend = await createBackend(countries);
+function describeEvent(e: GameEvent): string {
+  const tr = t();
+  const countries = useGame.getState().countries;
+  const lang = normalizeLanguage(useGame.getState().settings.interface.language);
+  const name = (i: number) => (countries[i] ? countryName(countries[i], lang) : '?');
+  switch (e.type) {
+    case 'warDeclared':
+      return tr(e.joined.length ? 'event.warJoined' : 'event.war', {
+        a: name(e.attacker),
+        b: name(e.defender),
+        n: e.joined.length,
+      });
+    case 'peaceSigned':
+      return tr('event.peace', { a: name(e.a), b: name(e.b) });
+    case 'peaceRejected':
+      return tr('event.peaceRejected', { b: name(e.to) });
+    case 'capitulated':
+      return tr('event.capitulated', { a: name(e.country) });
+  }
+}
+
+export { describeEvent };
+
+export async function initSim(countries: CountryMeta[], raster: IdRaster) {
+  backend = await createBackend(countries, raster);
   useSim.setState({ backend: backend.kind });
   await backend.subscribe((buf) => {
     try {
-      useSim.getState().applyFrame(decodeFrame(buf));
+      const m = decodeMessage(buf);
+      const s = useSim.getState();
+      switch (m.kind) {
+        case 'frame':
+          s.applyFrame(m.frame);
+          break;
+        case 'units': {
+          // Artık var olmayan (yok edilen) birimleri seçimden çıkar
+          const ids = new Set<number>();
+          for (let i = 0; i < m.units.count; i++) ids.add(m.units.data[i * 12]);
+          const sel = s.selectedUnits.filter((id) => ids.has(id));
+          useSim.setState(sel.length !== s.selectedUnits.length ? { units: m.units, selectedUnits: sel } : { units: m.units });
+          break;
+        }
+        case 'layers':
+          useSim.setState({ layers: m.layers });
+          break;
+        case 'events': {
+          const tick = s.tick;
+          useSim.setState({ eventLog: [...m.events.map((event) => ({ event, tick })).reverse(), ...s.eventLog].slice(0, 50) });
+          const p = s.player;
+          for (const e of m.events) {
+            const involvesPlayer =
+              (e.type === 'warDeclared' && (e.attacker === p || e.defender === p || e.joined.includes(p))) ||
+              (e.type === 'peaceSigned' && (e.a === p || e.b === p)) ||
+              e.type === 'peaceRejected' ||
+              (e.type === 'capitulated' && e.country === p);
+            toast(describeEvent(e), involvesPlayer && e.type !== 'peaceSigned' ? 'error' : 'info');
+          }
+          break;
+        }
+      }
     } catch (e) {
       console.error(e);
     }
@@ -38,6 +92,19 @@ export async function initSim(countries: CountryMeta[]) {
     void backend.relations(focus).then((row) => useSim.setState({ relations: { index: focus, row } }));
   };
   useGame.subscribe((s, p) => s.selectedId !== p.selectedId && refreshRelations());
+  // Oyuncunun savaş listesi (üst çubuk rozeti)
+  useSim.subscribe((s, p) => {
+    if ((s.revision !== p.revision || s.player !== p.player || s.eventLog !== p.eventLog) && backend) {
+      if (s.player < 0) {
+        if (s.playerWars.length) useSim.setState({ playerWars: [] });
+        return;
+      }
+      void backend.detail(s.player).then((d) => {
+        const w = d?.atWarWith ?? [];
+        if (w.join() !== useSim.getState().playerWars.join()) useSim.setState({ playerWars: w });
+      });
+    }
+  });
   useSim.subscribe((s, p) => (s.player !== p.player || s.revision !== p.revision) && refreshRelations());
 }
 
@@ -54,7 +121,7 @@ export const sim = {
   async newGame() {
     await need().newGame();
     useGame.getState().select(0);
-    useSim.setState({ phase: 'pick', pauseMenuOpen: false });
+    useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [] });
   },
 
   async playAs(index: number) {
@@ -90,10 +157,23 @@ export const sim = {
     return info;
   },
 
+  /** Seçili birimlere hareket emri (dünya koordinatı). */
+  async orderMove(lon: number, lat: number) {
+    const s = useSim.getState();
+    if (s.player < 0 || !s.selectedUnits.length) return;
+    await need().command({ type: 'moveUnits', country: s.player, units: s.selectedUnits, cell: lonLatToCell(lon, lat) });
+  },
+
+  async stopSelected() {
+    const s = useSim.getState();
+    if (s.player < 0 || !s.selectedUnits.length) return;
+    await need().command({ type: 'stopUnits', country: s.player, units: s.selectedUnits });
+  },
+
   async load(id: string) {
     await need().load(id);
     useGame.getState().select(0);
-    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null });
+    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [] });
     // Menünün kapanması "devam" tetiklemesin: yüklenen oyun duraklatılmış başlar.
     await need().setPaused(true);
   },

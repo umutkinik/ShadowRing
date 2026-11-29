@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 use crate::state::{GameDate, GameState};
 
 pub const MAGIC: [u8; 4] = *b"WW3S";
-pub const FORMAT: u32 = 1;
+/// 2: Faz 3 (birimler, savaşlar, kontrol ızgarası)
+pub const FORMAT: u32 = 2;
 pub const EXTENSION: &str = "ww3save";
 
 #[derive(Debug, thiserror::Error)]

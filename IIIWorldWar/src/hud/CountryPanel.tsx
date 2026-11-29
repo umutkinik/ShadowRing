@@ -14,7 +14,7 @@ import {
   type MessageKey,
 } from '../i18n';
 import { sim } from '../sim/controller';
-import { F, RESOURCES } from '../sim/frame';
+import { F, RESOURCES, UNIT_KINDS } from '../sim/frame';
 import { MIL_RANGE, TAX_RANGE, type CountryDetail, type Equipment, type FactoryKind } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { field, useSim } from '../store/simStore';
@@ -139,6 +139,45 @@ function Overview({ index, detail }: { index: number; detail: CountryDetail | nu
           tone={relToPlayer >= 15 ? 'good' : relToPlayer <= -15 ? 'bad' : undefined}
         />
       ) : null}
+      {detail && (detail.atWarWith.length > 0 || detail.capitulated) && (
+        <Section title={t('war.atWarWith')}>
+          {detail.capitulated && <div className="font-semibold text-alert-500">{t('war.capitulated')}</div>}
+          <div className="flex flex-wrap gap-1">
+            {detail.atWarWith.map((e) => (
+              <WarTag key={e} index={e} />
+            ))}
+          </div>
+          <div className="mt-1 flex justify-between font-mono text-xs text-olive-400">
+            <span>
+              {t('war.weariness')}: {formatPercent(detail.warWeariness, lang, 0)}
+            </span>
+            <span>
+              {t('war.casualties')}: {formatCompact(detail.casualties, lang)}
+            </span>
+          </div>
+        </Section>
+      )}
+      {player >= 0 && player !== index && detail && !detail.capitulated && (
+        <div className="mt-3">
+          {detail.atWarWith.includes(player) ? (
+            <button
+              className="hud-btn w-full text-sm"
+              data-testid="propose-peace"
+              onClick={() => sim.command({ type: 'proposePeace', country: player, target: index })}
+            >
+              {t('war.peace')}
+            </button>
+          ) : (
+            <button
+              className="hud-btn w-full text-sm hover:!border-alert-500 hover:!text-alert-500"
+              data-testid="declare-war"
+              onClick={() => useSim.setState({ confirmWar: index })}
+            >
+              ⚔ {t('war.declare')}
+            </button>
+          )}
+        </div>
+      )}
       <Section title={t('country.blocs')}>
         <div className="flex flex-wrap gap-1">
           {detail?.blocs.length ? (
@@ -329,7 +368,23 @@ const EQ_GROUPS: [MessageKey, (keyof Equipment)[]][] = [
   ['mil.strategic', ['ballistic_missiles', 'hypersonic', 'nuclear_warheads']],
 ];
 
-function Military({ index, detail }: { index: number; detail: CountryDetail | null }) {
+function WarTag({ index }: { index: number }) {
+  const lang = useLang();
+  const c = useGame((g) => g.countries[index]);
+  const focusCountry = useGame((g) => g.focusCountry);
+  return (
+    <button
+      className="border border-alert-500/50 bg-alert-500/10 px-2 py-0.5 text-xs font-semibold text-alert-500"
+      onClick={() => focusCountry(index + 1)}
+    >
+      {c ? countryName(c, lang) : index}
+    </button>
+  );
+}
+
+const KIND_GLYPH = ['✕', '⊗', '⬭', '●', '✈', '⚓'];
+
+function Military({ index, detail, isPlayer }: { index: number; detail: CountryDetail | null; isPlayer: boolean }) {
   const t = useT();
   const lang = useLang();
   useSim((s) => s.revision);
@@ -341,6 +396,37 @@ function Military({ index, detail }: { index: number; detail: CountryDetail | nu
       <Row label={t('player.manpower')} value={formatNumber(field(s, index, F.MANPOWER_K) * 1e3, lang)} mono />
       <Row label={t('mil.power')} value={formatNumber(field(s, index, F.MILITARY_POWER), lang)} mono />
       <Row label={t('mil.cyber')} value={`${Math.round(detail.cyber)} / 100`} mono />
+      <Section title={t('mil.units')}>
+        <div className="grid grid-cols-2 gap-x-4 text-sm">
+          {UNIT_KINDS.map((k, i) => (
+            <div key={k} className="flex justify-between">
+              <span>
+                <span className="font-mono text-brass-300">{KIND_GLYPH[i]}</span> {t(`unit.${k}` as MessageKey)}
+              </span>
+              <span className="font-mono">{detail.units[i]}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+      {isPlayer && (
+        <Section title={t('mil.recruit')}>
+          <div className="grid grid-cols-3 gap-1">
+            {UNIT_KINDS.map((k, i) => (
+              <button
+                key={k}
+                className="hud-btn flex flex-col items-center !px-1 !py-1 text-[0.65rem]"
+                disabled={!detail.recruitable[i]}
+                data-testid={`recruit-${k}`}
+                onClick={() => sim.command({ type: 'recruit', country: index, kind: k })}
+              >
+                <span className="font-mono text-sm text-brass-300">{KIND_GLYPH[i]}</span>
+                {t(`unit.${k}` as MessageKey)}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 text-[0.6rem] text-ink-600">{t('mil.recruitHint')}</div>
+        </Section>
+      )}
       {EQ_GROUPS.map(([title, keys]) => (
         <Section key={title} title={t(title)}>
           {keys.map((k) => (
@@ -406,7 +492,7 @@ export function CountryPanel() {
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto pe-1">
         {tab === 'overview' && <Overview index={index} detail={detail} />}
         {tab === 'economy' && <Economy index={index} detail={detail} isPlayer={isPlayer} />}
-        {tab === 'military' && <Military index={index} detail={detail} />}
+        {tab === 'military' && <Military index={index} detail={detail} isPlayer={isPlayer} />}
       </div>
 
       <div className="mt-3 flex shrink-0 gap-2">

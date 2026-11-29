@@ -32,6 +32,11 @@ struct Inner {
     sent_flags: (u8, bool),
     force_full: bool,
     shutdown: bool,
+    // Faz 3 akışları
+    units_sent_tick: u32,
+    units_sent_at: Instant,
+    layers_sent: (u32, u32),
+    layers_sent_at: Instant,
 }
 
 pub struct SimHost {
@@ -51,6 +56,10 @@ impl Default for SimHost {
                 sent_flags: (0, true),
                 force_full: true,
                 shutdown: false,
+                units_sent_tick: u32::MAX,
+                units_sent_at: Instant::now(),
+                layers_sent: (u32::MAX, u32::MAX),
+                layers_sent_at: Instant::now(),
             }),
             Condvar::new(),
         ));
@@ -86,15 +95,13 @@ impl SimHost {
         self.with(|g| {
             g.channel = Some(ch);
             g.force_full = true;
+            g.units_sent_tick = u32::MAX;
+            g.layers_sent = (u32::MAX, u32::MAX);
         });
     }
 
     pub fn new_game(&self, data: Arc<GameData>) {
-        self.with(|g| {
-            g.sim = Some(Simulation::new_game(data));
-            g.paused = true;
-            g.force_full = true;
-        });
+        self.replace(Simulation::new_game(data));
     }
 
     pub fn replace(&self, sim: Simulation) {
@@ -102,6 +109,8 @@ impl SimHost {
             g.sim = Some(sim);
             g.paused = true;
             g.force_full = true;
+            g.units_sent_tick = u32::MAX;
+            g.layers_sent = (u32::MAX, u32::MAX);
         });
     }
 
@@ -119,6 +128,7 @@ impl SimHost {
                 s.queue(cmd);
                 if g.paused {
                     s.flush_commands();
+                    g.units_sent_tick = u32::MAX; // duraklatılmışken emirler hemen görünsün
                 }
                 Ok(())
             }
@@ -169,24 +179,67 @@ fn run(inner: Arc<(Mutex<Inner>, Condvar)>) {
     }
 }
 
-fn emit(g: &mut Inner) {
-    let flags = (g.speed.code(), g.paused);
-    let (frame, tick, revision) = {
-        let (Some(sim), Some(_)) = (g.sim.as_ref(), g.channel.as_ref()) else { return };
-        let full = g.force_full || sim.revision() != g.sent_revision;
-        if !full && sim.state.tick == g.sent_tick && flags == g.sent_flags {
-            return;
-        }
-        (snapshot::encode(sim, g.speed, g.paused, full), sim.state.tick, sim.revision())
-    };
-    let sent = g.channel.as_ref().is_some_and(|ch| ch.send(InvokeResponseBody::Raw(frame)).is_ok());
-    if !sent {
+/// Birim karesi en fazla bu sıklıkta (≈12 Hz); ön yüz aradaki kareleri enterpole eder.
+const UNITS_INTERVAL: Duration = Duration::from_millis(80);
+/// Kontrol/ikmal katmanı (≈ 0.5 MB) en fazla bu sıklıkta.
+const LAYERS_INTERVAL: Duration = Duration::from_millis(500);
+
+fn send(g: &mut Inner, bytes: Vec<u8>) -> bool {
+    let ok = g.channel.as_ref().is_some_and(|ch| ch.send(InvokeResponseBody::Raw(bytes)).is_ok());
+    if !ok {
         // Ön yüz yeniden yüklendi / pencere kapandı: abonelik düşer, yeni abonelik bekle.
         g.channel = None;
+    }
+    ok
+}
+
+fn emit(g: &mut Inner) {
+    if g.sim.is_none() || g.channel.is_none() {
         return;
     }
-    g.sent_tick = tick;
-    g.sent_revision = revision;
-    g.sent_flags = flags;
-    g.force_full = false;
+    let flags = (g.speed.code(), g.paused);
+    // 1) Ülke/saat karesi (WW3F)
+    let (frame, tick, revision) = {
+        let sim = g.sim.as_ref().unwrap();
+        let full = g.force_full || sim.revision() != g.sent_revision;
+        let changed = full || sim.state.tick != g.sent_tick || flags != g.sent_flags;
+        (changed.then(|| snapshot::encode(sim, g.speed, g.paused, full)), sim.state.tick, sim.revision())
+    };
+    if let Some(frame) = frame {
+        if !send(g, frame) {
+            return;
+        }
+        g.sent_tick = tick;
+        g.sent_revision = revision;
+        g.sent_flags = flags;
+        g.force_full = false;
+    }
+    // 2) Olaylar (WW3E)
+    let events = g.sim.as_mut().unwrap().take_events();
+    if !events.is_empty() && !send(g, snapshot::encode_events(&events)) {
+        return;
+    }
+    // 3) Birimler (WW3U) — Fog of War oyuncunun gözünden uygulanır
+    let now = Instant::now();
+    if tick != g.units_sent_tick && now.duration_since(g.units_sent_at) >= UNITS_INTERVAL {
+        let sim = g.sim.as_ref().unwrap();
+        let bytes = snapshot::encode_units(sim, sim.state.player);
+        if !send(g, bytes) {
+            return;
+        }
+        g.units_sent_tick = tick;
+        g.units_sent_at = now;
+    }
+    // 4) Kontrol + ikmal katmanı (WW3L)
+    let sim = g.sim.as_ref().unwrap();
+    let key = (sim.state.control_rev, sim.supply_grid().1);
+    if key != g.layers_sent && now.duration_since(g.layers_sent_at) >= LAYERS_INTERVAL {
+        if let Some(bytes) = snapshot::encode_layers(sim, true) {
+            if !send(g, bytes) {
+                return;
+            }
+        }
+        g.layers_sent = key;
+        g.layers_sent_at = now;
+    }
 }

@@ -65,3 +65,98 @@ export function decodeFrame(buf: ArrayBuffer): SimFrame {
 
 /** 1 tick = 1 saat, tick 0 = 2027-01-01 00:00 UTC */
 export const tickToDate = (tick: number) => new Date(Date.UTC(2027, 0, 1) + tick * 3_600_000);
+
+// ------------------------------------------------------------------ Faz 3
+
+export const UNIT_KINDS = ['infantry', 'mechanized', 'armor', 'artillery', 'airWing', 'fleet'] as const;
+export type UnitKindId = (typeof UNIT_KINDS)[number];
+
+/** `WW3U` kayıt alanları (Rust snapshot::encode_units) */
+export const U = {
+  ID: 0,
+  LON: 1,
+  LAT: 2,
+  OWNER: 3,
+  KIND: 4,
+  STRENGTH: 5,
+  ORG: 6,
+  SUPPLY: 7,
+  FLAGS: 8,
+  DEST_LON: 9,
+  DEST_LAT: 10,
+  HEADING: 11,
+  STRIDE: 12,
+} as const;
+
+export const UF = { MOVING: 1, ENGAGED: 2, RETREATING: 4, LOW_SUPPLY: 8, FRIENDLY: 16, OWN: 32, ENEMY: 64 } as const;
+
+/** Görüş yarıçapları (hücre) — Rust `UnitStats::vision` ile aynı; istemci tarafı sis dokusu için. */
+export const VISION: Record<number, number> = { 0: 2, 1: 2, 2: 2, 3: 2, 4: 5, 5: 4 };
+
+export interface UnitsFrame {
+  tick: number;
+  count: number;
+  data: Float32Array;
+  receivedAt: number;
+}
+
+export interface LayersFrame {
+  w: number;
+  h: number;
+  controlRev: number;
+  controller: Uint16Array;
+  supply: Uint8Array | null;
+}
+
+export type GameEvent =
+  | { type: 'warDeclared'; attacker: number; defender: number; joined: number[] }
+  | { type: 'peaceSigned'; a: number; b: number }
+  | { type: 'peaceRejected'; from: number; to: number }
+  | { type: 'capitulated'; country: number };
+
+export type SimMessage =
+  | { kind: 'frame'; frame: SimFrame }
+  | { kind: 'units'; units: UnitsFrame }
+  | { kind: 'layers'; layers: LayersFrame }
+  | { kind: 'events'; events: GameEvent[] };
+
+const MAGIC_U = 0x55335757; // "WW3U"
+const MAGIC_L = 0x4c335757; // "WW3L"
+const MAGIC_E = 0x45335757; // "WW3E"
+
+export function decodeMessage(buf: ArrayBuffer): SimMessage {
+  const dv = new DataView(buf);
+  const magic = dv.getUint32(0, true);
+  if (magic === MAGIC_U) {
+    const count = dv.getUint32(12, true);
+    return {
+      kind: 'units',
+      units: {
+        tick: dv.getUint32(8, true),
+        count,
+        data: new Float32Array(buf, 16, count * U.STRIDE),
+        receivedAt: performance.now(),
+      },
+    };
+  }
+  if (magic === MAGIC_L) {
+    const w = dv.getUint32(8, true);
+    const h = dv.getUint32(12, true);
+    const n = w * h;
+    const hasSupply = (dv.getUint32(20, true) & 1) !== 0;
+    return {
+      kind: 'layers',
+      layers: {
+        w,
+        h,
+        controlRev: dv.getUint32(16, true),
+        controller: new Uint16Array(buf, 24, n),
+        supply: hasSupply ? new Uint8Array(buf, 24 + n * 2, n) : null,
+      },
+    };
+  }
+  if (magic === MAGIC_E) {
+    return { kind: 'events', events: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8))) };
+  }
+  return { kind: 'frame', frame: decodeFrame(buf) };
+}

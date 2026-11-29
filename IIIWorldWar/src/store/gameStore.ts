@@ -17,8 +17,8 @@ export const MAP_MODES: MapModeInfo[] = [
   { id: 'region', hotkey: 'F3' },
   { id: 'economy', hotkey: 'F4' },
   { id: 'diplomacy', hotkey: 'F5' },
-  { id: 'logistics', hotkey: 'F6', phase: 3 },
-  { id: 'intel', hotkey: 'F7', phase: 3 },
+  { id: 'logistics', hotkey: 'F6' },
+  { id: 'intel', hotkey: 'F7' },
 ];
 
 export type LoadStage = 'boot' | 'settings' | 'map' | 'textures' | 'gpu' | 'ready' | 'error';
@@ -42,6 +42,8 @@ interface GameState {
   settingsOpen: boolean;
   focusRequest: CameraFocusRequest | null;
   fps: number;
+  /** Kare başına ana iş parçacığı süresi (ms; GPU hariç) */
+  frameCpuMs: number;
 
   setStage: (stage: LoadStage) => void;
   fail: (error: string) => void;
@@ -65,6 +67,7 @@ export const useGame = create<GameState>()((set, get) => ({
   settingsOpen: false,
   focusRequest: null,
   fps: 0,
+  frameCpuMs: 0,
 
   setStage: (stage) => set({ stage }),
   fail: (error) => set({ stage: 'error', error }),

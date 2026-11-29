@@ -10,7 +10,11 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, path::BaseDirectory};
-use ww3_core::{WorldMap, data::GameData};
+use ww3_core::{
+    WorldMap,
+    data::GameData,
+    nav::{NAV_H, NAV_W, NavGrid},
+};
 
 use crate::mods;
 
@@ -90,6 +94,10 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
         map.height,
         t.elapsed()
     );
-    log::info!("oyun verisi: {} ülke, {} blok, {} mod", data.len(), data.blocs.len(), mods.len());
+    let terrain_path = data_path(app, "data/terrain.bin")?;
+    let terrain = std::fs::read(&terrain_path).map_err(|e| format!("{}: {e}", terrain_path.display()))?;
+    let nav = NavGrid::build(&map.ids, map.width, map.height, &terrain, NAV_W, NAV_H, &map.countries);
+    let data = data.with_nav(nav);
+    log::info!("oyun verisi: {} ülke, {} blok, {} mod, {}x{} ızgara", data.len(), data.blocs.len(), mods.len(), NAV_W, NAV_H);
     Ok(LoadedWorld { map, raster, data: Arc::new(data), mods })
 }

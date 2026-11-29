@@ -121,6 +121,8 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
             growth,
             inflation_target,
         },
+        capitulated: false,
+        casualties: 0.0,
     }
 }
 

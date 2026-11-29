@@ -96,6 +96,7 @@ impl WorldMap {
             countries.push(CountryMeta {
                 id,
                 iso3: s("iso3"),
+                iso2: f.prop_str("iso2").filter(|v| v.len() == 2).unwrap_or_default().to_owned(),
                 name: s("name"),
                 names: f.prop_str_map("names"),
                 name_long: s("name_long"),

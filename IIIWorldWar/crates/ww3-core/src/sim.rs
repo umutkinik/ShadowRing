@@ -11,9 +11,15 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ai;
+use crate::combat::{self, Ctx};
 use crate::data::GameData;
 use crate::economy::{self, Trade};
+use crate::logistics;
+use crate::military::{self, Unit, UnitKind};
+use crate::nav::{Domain, NavGrid, PathRequest};
 use crate::state::*;
+use crate::war::{self, GameEvent};
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -54,6 +60,16 @@ pub enum Command {
     SetMilitaryBudget { country: u16, pct: f64 },
     BuildFactory { country: u16, kind: FactoryKind },
     CancelConstruction { country: u16, index: u32 },
+    // ---- Faz 3 ----
+    /// Birlikleri hedef hücreye gönder (yol A* ile bulunur; ulaşılamazsa yok sayılır).
+    MoveUnits { country: u16, units: Vec<u32>, cell: u32 },
+    StopUnits { country: u16, units: Vec<u32> },
+    /// Envanter + insan gücünden yeni birim (başkentte / limanda).
+    Recruit { country: u16, kind: UnitKind },
+    DeclareWar { country: u16, target: u16 },
+    /// Ateşkes teklifi: hedef yapay zekâ ise kabul edip etmeyeceğine karar verir.
+    ProposePeace { country: u16, target: u16 },
+    SetAiAggression { value: f32 },
 }
 
 pub const MAX_CONSTRUCTION: usize = 6;
@@ -66,6 +82,14 @@ pub struct Simulation {
     queue: Vec<Command>,
     /// Her günlük güncellemede veya komut uygulamasında artar (anlık görüntü önbelleği için).
     revision: u32,
+    /// Türetilmiş savaş matrisi (`n*n`), savaşlar değişince yeniden kurulur.
+    at_war: Vec<bool>,
+    /// Bu tick çözülecek yol istekleri: (birim kimliği, istek)
+    pending_paths: Vec<(u32, PathRequest)>,
+    events: Vec<GameEvent>,
+    /// Oyuncunun ikmal alanı (0–255), günlük; "İkmal" harita modu için.
+    supply_grid: Option<Vec<u8>>,
+    supply_rev: u32,
 }
 
 impl Simulation {
@@ -81,8 +105,106 @@ impl Simulation {
             market: Market { price: Resource::ALL.map(|r| r.base_price()), ..Default::default() },
             relations: data.initial_relations.clone(),
             seed: 0x5757_3333,
+            units: Vec::new(),
+            next_unit_id: 1,
+            wars: Vec::new(),
+            next_war_id: 1,
+            controller: data.nav.as_ref().map(|n| n.home.clone()).unwrap_or_default(),
+            control_rev: 1,
+            ai_aggression: 0.35,
         };
-        Self { data, state, queue: Vec::new(), revision: 1 }
+        let mut sim = Self::wrap(data, state);
+        sim.deploy_initial_forces();
+        sim
+    }
+
+    fn wrap(data: Arc<GameData>, state: GameState) -> Self {
+        let at_war = war::war_matrix(&state.wars, data.len());
+        Self {
+            data,
+            state,
+            queue: Vec::new(),
+            revision: 1,
+            at_war,
+            pending_paths: Vec::new(),
+            events: Vec::new(),
+            supply_grid: None,
+            supply_rev: 0,
+        }
+    }
+
+    /// Başlangıç kuvvetleri: aktif personel ve envanterden birimler kurulur ve konuşlandırılır.
+    fn deploy_initial_forces(&mut self) {
+        let Some(nav) = self.data.nav.clone() else { return };
+        let n = self.data.len();
+        for i in 0..n {
+            if nav.country_cells[i].is_empty() {
+                continue;
+            }
+            let kinds = military::initial_force(&self.state.countries[i]);
+            let hostile: Vec<u16> = nav.neighbors[i]
+                .iter()
+                .copied()
+                .filter(|&j| self.state.relations[i * n + j as usize] <= -50)
+                .collect();
+            let land = kinds.iter().filter(|k| k.domain() == Domain::Land).count();
+            let mut cells = military::deployment_cells(&nav, i, &hostile, land).into_iter();
+            let capital = nav.capital[i].unwrap_or(nav.country_cells[i][0]);
+            let port = nav.ports[i].iter().copied().min_by_key(|&p| (nav.octile(p, capital), p));
+            for kind in kinds {
+                let cell = match kind.domain() {
+                    Domain::Land => cells.next().unwrap_or(capital),
+                    Domain::Air => capital,
+                    Domain::Naval => match port {
+                        Some(p) => p,
+                        None => continue,
+                    },
+                };
+                let got = military::consume(&mut self.state.countries[i], kind, 1.0, true);
+                if got < 0.5 {
+                    continue;
+                }
+                self.spawn(i as u16, kind, cell, got as f32, 0.9);
+            }
+        }
+    }
+
+    fn spawn(&mut self, owner: u16, kind: UnitKind, cell: u32, strength: f32, org: f32) -> u32 {
+        let id = self.state.next_unit_id;
+        self.state.next_unit_id += 1;
+        self.state.units.push(Unit {
+            id,
+            owner,
+            kind,
+            cell,
+            path: Vec::new(),
+            progress: 0.0,
+            strength,
+            org,
+            supply: 1.0,
+            experience: 0.0,
+            engaged: None,
+            retreating: false,
+        });
+        id
+    }
+
+    /// Simülasyonda biriken olayları boşaltır (sürücü arayüze iletir).
+    pub fn take_events(&mut self) -> Vec<GameEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn at_war(&self, a: u16, b: u16) -> bool {
+        self.at_war.get(a as usize * self.data.len() + b as usize).copied().unwrap_or(false)
+    }
+
+    /// Oyuncunun ikmal alanı ve sürümü.
+    pub fn supply_grid(&self) -> (Option<&[u8]>, u32) {
+        (self.supply_grid.as_deref(), self.supply_rev)
+    }
+
+    fn rebuild_war_matrix(&mut self) {
+        self.at_war = war::war_matrix(&self.state.wars, self.data.len());
     }
 
     /// Kayıttan yüklenmiş durumla simülasyon. Ülke listesi verilerle uyuşmalıdır.
@@ -92,7 +214,12 @@ impl Simulation {
         {
             return Err("kayıt, yüklü harita/veri ile uyumsuz (ülke listesi farklı)".into());
         }
-        Ok(Self { data, state, queue: Vec::new(), revision: 1 })
+        if let Some(nav) = &data.nav {
+            if state.controller.len() != nav.len() {
+                return Err("kayıt, yüklü harita ızgarasıyla uyumsuz".into());
+            }
+        }
+        Ok(Self::wrap(data, state))
     }
 
     pub fn revision(&self) -> u32 {
@@ -116,10 +243,86 @@ impl Simulation {
             }
             self.revision = self.revision.wrapping_add(1);
         }
+        if let Some(nav) = self.data.nav.clone() {
+            self.military_tick(&nav);
+        }
         self.state.tick += 1;
         if self.state.tick % TICKS_PER_DAY == 0 {
+            if let Some(nav) = self.data.nav.clone() {
+                self.military_daily(&nav);
+            }
             self.daily();
             self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    /// Saatlik askeri adım: yapay zekâ planı → toplu A* → hareket → muharebe.
+    fn military_tick(&mut self, nav: &NavGrid) {
+        let data = self.data.clone();
+        let player = self.state.player;
+        if self.state.tick % ai::PLAN_INTERVAL_TICKS == 0 {
+            let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
+            for o in ai::plan(&self.state, &ctx, player) {
+                let u = &self.state.units[o.unit];
+                let req = PathRequest {
+                    start: u.cell,
+                    goal: o.goal,
+                    domain: u.kind.domain(),
+                    owner: u.owner,
+                    max_expand: 40_000,
+                };
+                self.pending_paths.push((u.id, req));
+            }
+        }
+        self.resolve_paths(nav);
+        let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
+        let mut captured = Vec::new();
+        combat::movement(&mut self.state, &ctx, &mut captured);
+        combat::combat(&mut self.state, &ctx);
+    }
+
+    /// Bekleyen yol isteklerini toplu (paralel) A* ile çöz ve birimlere ata.
+    fn resolve_paths(&mut self, nav: &NavGrid) {
+        let data = self.data.clone();
+        if !self.pending_paths.is_empty() {
+            let pending = std::mem::take(&mut self.pending_paths);
+            let reqs: Vec<PathRequest> = pending.iter().map(|(_, r)| r.clone()).collect();
+            let ctx = Ctx { data: &data, nav, at_war: &self.at_war };
+            let st = &self.state;
+            let paths = nav.find_paths(&reqs, |r, c| match r.domain {
+                Domain::Land => ctx.land_passable(st, r.owner, c),
+                Domain::Naval => !nav.is_land(c),
+                Domain::Air => true,
+            });
+            for ((id, _), path) in pending.into_iter().zip(paths) {
+                let (Some(mut path), Some(u)) = (path, self.state.units.iter_mut().find(|u| u.id == id)) else {
+                    continue;
+                };
+                path.reverse(); // `path.last()` = sıradaki hücre
+                u.path = path;
+                u.progress = 0.0;
+                u.engaged = None;
+            }
+        }
+    }
+
+    /// Günlük askeri adım: ikmal/takviye, savaş yorgunluğu, teslimiyet, stratejik kararlar.
+    fn military_daily(&mut self, nav: &NavGrid) {
+        let data = self.data.clone();
+        let player = self.state.player;
+        let at_war = self.at_war.clone(); // günde bir kez; `self` ödünç alınmasın diye
+        let ctx = Ctx { data: &data, nav, at_war: &at_war };
+        if let Some(g) = logistics::daily(&mut self.state, &ctx, player) {
+            self.supply_grid = Some(g);
+            self.supply_rev = self.supply_rev.wrapping_add(1);
+        }
+        war::daily_weariness(&mut self.state);
+        self.ai_mobilize();
+        let wars_before = self.state.wars.len();
+        war::check_capitulation(&mut self.state, nav, &mut self.events);
+        let changed = ai::daily_decisions(&mut self.state, &ctx, player, &mut self.events);
+        if changed || wars_before != self.state.wars.len() {
+            self.rebuild_war_matrix();
         }
     }
 
@@ -129,6 +332,9 @@ impl Simulation {
         if !cmds.is_empty() {
             for c in cmds {
                 self.apply(c);
+            }
+            if let Some(nav) = self.data.nav.clone() {
+                self.resolve_paths(&nav);
             }
             self.revision = self.revision.wrapping_add(1);
         }
@@ -157,6 +363,17 @@ impl Simulation {
     }
 
     fn apply(&mut self, cmd: Command) {
+        if matches!(
+            cmd,
+            Command::MoveUnits { .. }
+                | Command::StopUnits { .. }
+                | Command::Recruit { .. }
+                | Command::DeclareWar { .. }
+                | Command::ProposePeace { .. }
+                | Command::SetAiAggression { .. }
+        ) {
+            return self.apply_military(cmd);
+        }
         let st = &mut self.state;
         let country = |i: u16, st: &mut GameState| st.countries.get_mut(i as usize).map(|_| i as usize);
         match cmd {
@@ -193,6 +410,120 @@ impl Simulation {
                     }
                 }
             }
+            _ => {}
+        }
+    }
+
+    fn apply_military(&mut self, cmd: Command) {
+        match cmd {
+            Command::MoveUnits { country, units, cell } => {
+                let Some(nav) = self.data.nav.clone() else { return };
+                if cell as usize >= nav.len() {
+                    return;
+                }
+                for u in self.state.units.iter().filter(|u| u.owner == country && units.contains(&u.id)) {
+                    let req = PathRequest {
+                        start: u.cell,
+                        goal: cell,
+                        domain: u.kind.domain(),
+                        owner: u.owner,
+                        max_expand: 80_000,
+                    };
+                    self.pending_paths.push((u.id, req));
+                }
+            }
+            Command::StopUnits { country, units } => {
+                for u in self.state.units.iter_mut().filter(|u| u.owner == country && units.contains(&u.id)) {
+                    u.path.clear();
+                    u.progress = 0.0;
+                    u.engaged = None;
+                }
+            }
+            Command::Recruit { country, kind } => self.recruit(country, kind),
+            Command::DeclareWar { country, target } => {
+                if let Some(ev) = war::declare_war(&mut self.state, &self.data, country, target) {
+                    self.events.push(ev);
+                    self.rebuild_war_matrix();
+                }
+            }
+            Command::ProposePeace { country, target } => self.propose_peace(country, target),
+            Command::SetAiAggression { value } => {
+                self.state.ai_aggression = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.35 };
+            }
+            _ => {}
+        }
+    }
+
+    fn recruit(&mut self, country: u16, kind: UnitKind) {
+        let Some(nav) = self.data.nav.clone() else { return };
+        let i = country as usize;
+        if i >= self.data.len() || self.state.countries[i].capitulated {
+            return;
+        }
+        let capital = match nav.capital[i] {
+            Some(c) if self.state.controller[c as usize] == country + 1 => c,
+            _ => match nav.country_cells[i].iter().copied().find(|&c| self.state.controller[c as usize] == country + 1) {
+                Some(c) => c,
+                None => return,
+            },
+        };
+        let cell = match kind.domain() {
+            Domain::Naval => match nav.ports[i].iter().copied().min_by_key(|&p| (nav.octile(p, capital), p)) {
+                Some(p) => p,
+                None => return,
+            },
+            _ => capital,
+        };
+        let c = &self.state.countries[i];
+        if !military::can_afford(c, kind, 1.0, c.manpower) {
+            return;
+        }
+        let got = military::consume(&mut self.state.countries[i], kind, 1.0, false);
+        if got > 0.99 {
+            self.spawn(country, kind, cell, 1.0, 0.3);
+        }
+    }
+
+    /// Savaştaki yapay zekâ ülkeleri seferberlik yapar: günde en fazla bir birim (büyük ülkeler
+    /// nüfusa göre daha fazla), rezerv envanter ve insan gücü yettiği sürece.
+    fn ai_mobilize(&mut self) {
+        let n = self.data.len();
+        for c in 0..n as u16 {
+            if Some(c) == self.state.player
+                || self.state.countries[c as usize].capitulated
+                || !self.at_war[c as usize * n..(c as usize + 1) * n].iter().any(|&b| b)
+            {
+                continue;
+            }
+            let per_day = 1 + (self.state.countries[c as usize].population / 60e6) as usize;
+            for k in 0..per_day {
+                let st = &self.state.countries[c as usize];
+                let pick = [UnitKind::Armor, UnitKind::Mechanized, UnitKind::Infantry]
+                    .into_iter()
+                    .skip(if k % 3 == 2 { 0 } else { 1 })
+                    .find(|&kind| military::can_afford(st, kind, 1.0, st.manpower));
+                match pick {
+                    Some(kind) => self.recruit(c, kind),
+                    None => break,
+                }
+            }
+        }
+    }
+
+    fn propose_peace(&mut self, country: u16, target: u16) {
+        let Some(nav) = self.data.nav.clone() else { return };
+        if !self.state.wars.iter().any(|w| w.opposed(country, target)) {
+            return;
+        }
+        let ctx = Ctx { data: &self.data, nav: &nav, at_war: &self.at_war };
+        let target_is_ai = self.state.player != Some(target);
+        if target_is_ai && !ai::accepts_peace(&self.state, &ctx, target, country) {
+            self.events.push(GameEvent::PeaceRejected { from: country, to: target });
+            return;
+        }
+        if war::make_peace(&mut self.state, Some(&nav), country, target) {
+            self.events.push(GameEvent::PeaceSigned { a: country, b: target });
+            self.rebuild_war_matrix();
         }
     }
 
@@ -223,6 +554,16 @@ impl Simulation {
             construction_slots: MAX_CONSTRUCTION as u32,
             factory_costs: [FactoryKind::Civilian.cost_usd(), FactoryKind::Military.cost_usd()],
             factory_days: [FactoryKind::Civilian.build_days(), FactoryKind::Military.build_days()],
+            recruitable: UnitKind::ALL.map(|k| {
+                self.data.nav.as_ref().is_some_and(|nav| !nav.country_cells[i].is_empty())
+                    && (k != UnitKind::Fleet || c.coastal)
+                    && military::can_afford(c, k, 1.0, c.manpower)
+            }),
+            units: UnitKind::ALL.map(|k| self.state.units.iter().filter(|u| u.owner as usize == i && u.kind == k).count() as u32),
+            at_war_with: (0..self.data.len() as u16).filter(|&j| self.at_war(i as u16, j)).collect(),
+            capitulated: c.capitulated,
+            casualties: c.casualties,
+            war_weariness: c.war_weariness,
         })
     }
 }
@@ -270,6 +611,14 @@ pub struct CountryDetail {
     pub construction_slots: u32,
     pub factory_costs: [f64; 2],
     pub factory_days: [u32; 2],
+    /// `UnitKind::ALL` sırasıyla: şimdi istihdam edilebilir mi
+    pub recruitable: [bool; 6],
+    /// `UnitKind::ALL` sırasıyla mevcut birim sayısı
+    pub units: [u32; 6],
+    pub at_war_with: Vec<u16>,
+    pub capitulated: bool,
+    pub casualties: f64,
+    pub war_weariness: f64,
 }
 
 #[cfg(test)]

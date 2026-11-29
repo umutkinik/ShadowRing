@@ -12,6 +12,7 @@ use wasm_bindgen::prelude::*;
 use ww3_core::{
     CountryMeta,
     data::GameData,
+    nav::{NAV_H, NAV_W, NavGrid},
     save,
     sim::{Command, Simulation, Speed},
     snapshot,
@@ -29,10 +30,23 @@ pub struct WasmSim {
 #[wasm_bindgen]
 impl WasmSim {
     /// `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
+    /// `ids`: ülke ID raster'ı (tarayıcıda zaten çözülmüş olan), `terrain`: data/terrain.bin.
     #[wasm_bindgen(constructor)]
-    pub fn new(meta_json: &str, countries_json: &str, blocs_json: &str) -> Result<WasmSim, JsError> {
+    pub fn new(
+        meta_json: &str,
+        countries_json: &str,
+        blocs_json: &str,
+        ids: &[u16],
+        id_width: u32,
+        id_height: u32,
+        terrain: &[u8],
+    ) -> Result<WasmSim, JsError> {
         let meta: Vec<CountryMeta> = serde_json::from_str(meta_json).map_err(js_err)?;
-        let data = GameData::build(meta, countries_json, blocs_json, &[]).map_err(js_err)?;
+        if ids.len() != (id_width * id_height) as usize || terrain.len() != (NAV_W * NAV_H) as usize {
+            return Err(JsError::new("ID raster / terrain.bin boyutu hatalı"));
+        }
+        let nav = NavGrid::build(ids, id_width, id_height, terrain, NAV_W, NAV_H, &meta);
+        let data = GameData::build(meta, countries_json, blocs_json, &[]).map_err(js_err)?.with_nav(nav);
         Ok(Self { sim: Simulation::new_game(Arc::new(data)) })
     }
 
@@ -69,6 +83,29 @@ impl WasmSim {
             _ => Speed::X1,
         };
         snapshot::encode(&self.sim, speed, paused, with_countries)
+    }
+
+    /// `WW3U` birim karesi; Fog of War oyuncunun gözünden.
+    pub fn units(&self) -> Vec<u8> {
+        snapshot::encode_units(&self.sim, self.sim.state.player)
+    }
+
+    /// `WW3L` kontrol + ikmal katmanı.
+    pub fn layers(&self) -> Vec<u8> {
+        snapshot::encode_layers(&self.sim, true).unwrap_or_default()
+    }
+
+    /// Katman sürümü (kontrol rev ‖ ikmal rev) — değişince `layers()` yeniden çekilir.
+    #[wasm_bindgen(js_name = layersKey)]
+    pub fn layers_key(&self) -> f64 {
+        self.sim.state.control_rev as f64 * 4_294_967_296.0 + self.sim.supply_grid().1 as f64
+    }
+
+    /// `WW3E` olay karesi ya da boş dizi.
+    #[wasm_bindgen(js_name = takeEvents)]
+    pub fn take_events(&mut self) -> Vec<u8> {
+        let ev = self.sim.take_events();
+        if ev.is_empty() { Vec::new() } else { snapshot::encode_events(&ev) }
     }
 
     /// JSON komut (bkz. `Command`), örn. `{"type":"setTaxRate","country":3,"rate":0.2}`.

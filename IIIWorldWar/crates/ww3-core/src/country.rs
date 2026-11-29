@@ -33,6 +33,9 @@ pub struct CountryMeta {
     /// ISO 3166-1 alpha-3 (Natural Earth `ADM0_A3`). Tartışmalı bölgeler için NE kodu kullanılır
     /// (ör. `KOS`, `CYN`, `SOL`).
     pub iso3: String,
+    /// ISO 3166-1 alpha-2 (bayrak atlası için; tanınmayan bölgelerde boş).
+    #[serde(default)]
+    pub iso2: String,
     /// Varsayılan (İngilizce, kısa) ad.
     pub name: String,
     /// Dil kodu (`en`, `tr`, `ru`, `zh`, `ar`, …) → yerelleştirilmiş ad. Mod'lar yeni dil ekleyebilir.

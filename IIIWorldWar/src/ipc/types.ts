@@ -6,6 +6,8 @@ export type CountryId = number;
 export interface CountryMeta {
   id: CountryId;
   iso3: string;
+  /** ISO alpha-2 (bayrak atlası); tanınmayan bölgelerde boş */
+  iso2: string;
   /** Default short English name */
   name: string;
   /** Language code → localized name (Natural Earth NAME_xx) */

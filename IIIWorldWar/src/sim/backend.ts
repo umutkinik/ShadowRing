@@ -6,7 +6,7 @@
 
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { inTauri } from '../ipc/bridge';
-import type { CountryMeta } from '../ipc/types';
+import type { CountryMeta, IdRaster } from '../ipc/types';
 import type { CountryDetail, ModInfo, SaveHeader, SaveInfo, SimCommand } from './types';
 
 export type Speed = 1 | 2 | 4;
@@ -79,6 +79,10 @@ class WasmBackend implements SimBackend {
   private lastRevision = -1;
   private lastTick = -1;
   private lastFlags = '';
+  private lastUnitsTick = -1;
+  private lastUnitsAt = 0;
+  private lastLayersKey = -1;
+  private lastLayersAt = 0;
   private carry = 0;
   private last = performance.now();
 
@@ -89,15 +93,25 @@ class WasmBackend implements SimBackend {
     setInterval(() => this.loop(), 1000 / 30);
   }
 
-  static async create(countries: CountryMeta[]): Promise<WasmBackend> {
-    const [mod, wasmUrl, countriesJson, blocsJson] = await Promise.all([
+  static async create(countries: CountryMeta[], raster: IdRaster): Promise<WasmBackend> {
+    const [mod, wasmUrl, countriesJson, blocsJson, terrain] = await Promise.all([
       import('./wasm/ww3_wasm'),
       import('./wasm/ww3_wasm_bg.wasm?url').then((m) => m.default),
       import('../../data/countries.json?raw').then((m) => m.default),
       import('../../data/blocs.json?raw').then((m) => m.default),
+      import('../../data/terrain.bin?url').then(async (m) => new Uint8Array(await (await fetch(m.default)).arrayBuffer())),
     ]);
     await mod.default({ module_or_path: wasmUrl });
-    return new WasmBackend(mod, new mod.WasmSim(JSON.stringify(countries), countriesJson, blocsJson));
+    const sim = new mod.WasmSim(
+      JSON.stringify(countries),
+      countriesJson,
+      blocsJson,
+      raster.ids,
+      raster.width,
+      raster.height,
+      terrain,
+    );
+    return new WasmBackend(mod, sim);
   }
 
   private loop() {
@@ -116,16 +130,34 @@ class WasmBackend implements SimBackend {
 
   private emit(force = false) {
     if (!this.onFrame) return;
+    const send = (bytes: Uint8Array) =>
+      this.onFrame!(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
     const rev = this.sim.revision();
     const tick = this.sim.tick();
     const flags = `${this.speed}${this.paused}`;
     const full = force || rev !== this.lastRevision;
-    if (!full && tick === this.lastTick && flags === this.lastFlags) return;
-    const bytes = this.sim.snapshot(this.speed, this.paused, full);
-    this.lastRevision = rev;
-    this.lastTick = tick;
-    this.lastFlags = flags;
-    this.onFrame(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    if (full || tick !== this.lastTick || flags !== this.lastFlags) {
+      send(this.sim.snapshot(this.speed, this.paused, full));
+      this.lastRevision = rev;
+      this.lastTick = tick;
+      this.lastFlags = flags;
+    }
+    const events = this.sim.takeEvents();
+    if (events.length) send(events);
+    // Tauri sürücüsüyle aynı kısıtlar: birimler ≈12 Hz, katmanlar en fazla 2 Hz.
+    const now = performance.now();
+    if (force || (tick !== this.lastUnitsTick && now - this.lastUnitsAt >= 80)) {
+      send(this.sim.units());
+      this.lastUnitsTick = tick;
+      this.lastUnitsAt = now;
+    }
+    const key = this.sim.layersKey();
+    if (force || (key !== this.lastLayersKey && now - this.lastLayersAt >= 500)) {
+      const l = this.sim.layers();
+      if (l.length) send(l);
+      this.lastLayersKey = key;
+      this.lastLayersAt = now;
+    }
   }
 
   async subscribe(onFrame: (buf: ArrayBuffer) => void) {
@@ -146,7 +178,10 @@ class WasmBackend implements SimBackend {
   }
   async command(cmd: SimCommand) {
     this.sim.command(JSON.stringify(cmd));
-    if (this.paused) this.sim.flushCommands();
+    if (this.paused) {
+      this.sim.flushCommands();
+      this.emit(true);
+    }
   }
   async detail(index: number) {
     const s = this.sim.detail(index);
@@ -195,6 +230,6 @@ class WasmBackend implements SimBackend {
   }
 }
 
-export async function createBackend(countries: CountryMeta[]): Promise<SimBackend> {
-  return inTauri ? new TauriBackend() : WasmBackend.create(countries);
+export async function createBackend(countries: CountryMeta[], raster: IdRaster): Promise<SimBackend> {
+  return inTauri ? new TauriBackend() : WasmBackend.create(countries, raster);
 }

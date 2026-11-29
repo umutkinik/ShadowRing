@@ -19,12 +19,17 @@ import { worldToLonLat } from './geo';
 import { LabelLayer } from './LabelLayer';
 import { StrategyCamera } from './StrategyCamera';
 import { WorldMap } from './WorldMap';
+import { UnitLayer, type FlagAtlas } from './UnitLayer';
+import { U, UF, VISION } from '../sim/frame';
+import { NAV_H, NAV_W } from '../sim/types';
+import { sim } from '../sim/controller';
 
 export interface EngineAssets {
   raster: IdRaster;
   heights: HeightField;
   normalTex: THREE.Texture;
   countries: CountryMeta[];
+  flags: FlagAtlas | null;
 }
 
 const DRAG_THRESHOLD_PX = 4;
@@ -43,7 +48,7 @@ export class Engine {
   private raf = 0;
   private lastFrame = 0;
   private lastRendered = 0;
-  private fpsAccum = { frames: 0, time: 0 };
+  private fpsAccum = { frames: 0, time: 0, cpu: 0 };
   private readonly timer = new THREE.Timer();
   private width = 1;
   private height = 1;
@@ -62,6 +67,14 @@ export class Engine {
 
   private readonly unsubs: Array<() => void> = [];
   private readonly countries: CountryMeta[];
+  private readonly units: UnitLayer;
+  /** Hücre başına asıl sahip (ID raster'ından, Rust NavGrid ile aynı örnekleme) */
+  private readonly navHome: Uint16Array;
+  /** Bölge görünürlüğü (dost toprak + 1 hücre); katman değişince yeniden kurulur */
+  private territoryVis: Uint8Array | null = null;
+  private readonly fog = new Uint8Array(NAV_W * NAV_H);
+  private fogDirty = true;
+  private boxEl: HTMLDivElement;
   private readonly resizeObs: ResizeObserver;
 
   constructor(
@@ -92,6 +105,25 @@ export class Engine {
       this.renderer.capabilities.getMaxAnisotropy(),
     );
     this.scene.add(this.map.mesh);
+    // Birim modelleri için ışık (arazi kendi shader'ında aydınlatılır)
+    this.scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3428, 1.6));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
+    sun.position.set(-0.45, 0.75, -0.5);
+    this.scene.add(sun);
+    this.units = new UnitLayer(assets.countries, assets.flags, (x, z) => this.map.heightAt(x, z));
+    this.scene.add(this.units.group);
+    this.navHome = new Uint16Array(NAV_W * NAV_H);
+    const { width: rw, height: rh, ids } = assets.raster;
+    for (let y = 0; y < NAV_H; y++) {
+      for (let x = 0; x < NAV_W; x++) {
+        const px = Math.floor(((x + 0.5) / NAV_W) * rw);
+        const py = Math.floor(((y + 0.5) / NAV_H) * rh);
+        this.navHome[y * NAV_W + x] = ids[py * rw + px];
+      }
+    }
+    this.boxEl = document.createElement('div');
+    this.boxEl.className = 'pointer-events-none absolute hidden border border-brass-300 bg-brass-300/10';
+    canvas.parentElement?.appendChild(this.boxEl);
     this.labels = new LabelLayer(labelCanvas, assets.countries, (x, z) => this.map.heightAt(x, z));
 
     this.applySettings(settings);
@@ -162,6 +194,20 @@ export class Engine {
     this.unsubs.push(
       useSim.subscribe((st, prev) => {
         if (st.revision !== prev.revision || st.relations !== prev.relations) this.updateLivePalette();
+        if (st.units !== prev.units && st.units) {
+          this.units.setFrame(st.units);
+          this.fogDirty = true;
+        }
+        if (st.layers !== prev.layers && st.layers) {
+          this.map.setOccupation(st.layers.controller);
+          this.map.setSupply(st.layers.supply);
+          this.territoryVis = null;
+          this.fogDirty = true;
+        }
+        if (st.phase !== prev.phase || st.player !== prev.player) {
+          this.territoryVis = null;
+          this.fogDirty = true;
+        }
       }),
     );
     const s = useGame.getState();
@@ -217,6 +263,69 @@ export class Engine {
     }
   }
 
+  /**
+   * İstemci tarafı sis dokusu: dost toprak (+1 hücre radar) + dost birimlerin görüş yarıçapı.
+   * Düşman birimleri zaten sunucu tarafında (Rust) filtrelenir; bu yalnızca görsel karartmadır.
+   */
+  private updateFog() {
+    this.fogDirty = false;
+    const s = useSim.getState();
+    if (s.phase !== 'playing' || s.player < 0) {
+      this.map.setFog(null);
+      return;
+    }
+    const friendly = new Set<number>([s.player]);
+    const u = s.units;
+    if (u) for (let i = 0; i < u.count; i++) if ((u.data[i * U.STRIDE + U.FLAGS] | 0) & UF.FRIENDLY) friendly.add(u.data[i * U.STRIDE + U.OWNER]);
+    if (!this.territoryVis) {
+      const occ = s.layers?.controller;
+      const base = new Uint8Array(NAV_W * NAV_H);
+      for (let c = 0; c < base.length; c++) {
+        const home = this.navHome[c];
+        if (!home) continue;
+        const ctrl = occ && occ[c] ? occ[c] : home;
+        if (friendly.has(ctrl - 1)) base[c] = 1;
+      }
+      const vis = new Uint8Array(NAV_W * NAV_H);
+      for (let y = 0; y < NAV_H; y++) {
+        for (let x = 0; x < NAV_W; x++) {
+          if (!base[y * NAV_W + x]) continue;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= NAV_H) continue;
+            for (let dx = -1; dx <= 1; dx++) vis[yy * NAV_W + ((x + dx + NAV_W) % NAV_W)] = 255;
+          }
+        }
+      }
+      this.territoryVis = vis;
+    }
+    this.fog.set(this.territoryVis);
+    if (u) {
+      for (let i = 0; i < u.count; i++) {
+        const o = i * U.STRIDE;
+        if (!((u.data[o + U.FLAGS] | 0) & UF.FRIENDLY)) continue;
+        const r = VISION[u.data[o + U.KIND] | 0] ?? 2;
+        const cx = Math.floor(((u.data[o + U.LON] + 180) / 360) * NAV_W);
+        const cy = Math.floor(((90 - u.data[o + U.LAT]) / 180) * NAV_H);
+        for (let dy = -r; dy <= r; dy++) {
+          const yy = cy + dy;
+          if (yy < 0 || yy >= NAV_H) continue;
+          for (let dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy > r * r + r) continue;
+            this.fog[yy * NAV_W + (((cx + dx) % NAV_W) + NAV_W) % NAV_W] = 255;
+          }
+        }
+      }
+    }
+    this.map.setFog(this.fog);
+  }
+
+  /** Birim komutları oyuncu oynarken etkindir. */
+  private commanding() {
+    const s = useSim.getState();
+    return s.phase === 'playing' && s.player >= 0;
+  }
+
   // ------------------------------------------------------------------ girdi
 
   private toNdc(clientX: number, clientY: number, out: THREE.Vector2) {
@@ -244,21 +353,58 @@ export class Engine {
       const d = this.drag;
       if (!d) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > DRAG_THRESHOLD_PX) d.moved = true;
-      // Sol, orta veya sağ tuşla sürükleme haritayı kaydırır (sol tık-bırak = seçim).
-      if (d.moved) {
-        this.cam.dragPan(d.lastNdc, this.pointerNdc);
-        d.lastNdc.copy(this.pointerNdc);
-        c.style.cursor = 'grabbing';
+      if (!d.moved) return;
+      // Oyunda: sol sürükle = kutu seçimi; sağ/orta sürükle = kaydır. Menü/seçim ekranında her tuş kaydırır.
+      if (d.button === 0 && this.commanding()) {
+        const r = c.getBoundingClientRect();
+        const [x0, y0] = [d.startX - r.left, d.startY - r.top];
+        const [x1, y1] = this.pointerPx;
+        Object.assign(this.boxEl.style, {
+          left: `${Math.min(x0, x1)}px`,
+          top: `${Math.min(y0, y1)}px`,
+          width: `${Math.abs(x1 - x0)}px`,
+          height: `${Math.abs(y1 - y0)}px`,
+        });
+        this.boxEl.classList.remove('hidden');
+        return;
       }
+      this.cam.dragPan(d.lastNdc, this.pointerNdc);
+      d.lastNdc.copy(this.pointerNdc);
+      c.style.cursor = 'grabbing';
     };
     const onUp = (e: PointerEvent) => {
       const d = this.drag;
       this.drag = null;
       c.style.cursor = '';
       if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
-      if (d && !d.moved && d.button === 0) {
+      this.boxEl.classList.add('hidden');
+      if (!d) return;
+      const r = c.getBoundingClientRect();
+      const [sx, sy] = [e.clientX - r.left, e.clientY - r.top];
+      const commanding = this.commanding();
+      if (d.button === 0 && d.moved && commanding) {
+        // Kutu seçimi
+        const ids = this.units.pickRect(d.startX - r.left, d.startY - r.top, sx, sy);
+        const prev = e.shiftKey ? useSim.getState().selectedUnits : [];
+        useSim.setState({ selectedUnits: [...new Set([...prev, ...ids])] });
+        return;
+      }
+      if (d.moved) return;
+      if (d.button === 0) {
+        const group = commanding ? this.units.pickAt(sx, sy) : null;
+        if (group) {
+          const prev = useSim.getState().selectedUnits;
+          useSim.setState({ selectedUnits: e.shiftKey ? [...new Set([...prev, ...group])] : group });
+          return;
+        }
+        if (commanding && !e.shiftKey) useSim.setState({ selectedUnits: [] });
         const id = this.pick(e.clientX, e.clientY);
         useGame.getState().select(id);
+      } else if (d.button === 2 && commanding && useSim.getState().selectedUnits.length) {
+        // Sağ tık: seçili birimlere hareket / saldırı emri
+        this.pickRay.setFromCamera(this.toNdc(e.clientX, e.clientY, new THREE.Vector2()), this.cam.camera);
+        const p = this.map.intersect(this.pickRay.ray, this.pickPoint);
+        if (p) void sim.orderMove(p.x, -p.z);
       }
     };
     const onLeave = () => {
@@ -354,6 +500,7 @@ export class Engine {
     const dt = Math.min((now - (this.lastFrame || now)) / 1000, 0.1);
     this.lastFrame = now;
 
+    const cpuStart = performance.now();
     this.handleContinuousInput(dt);
     this.cam.update(dt);
 
@@ -368,6 +515,16 @@ export class Engine {
 
     this.timer.update(now);
     this.map.tick(this.timer.getElapsed());
+    if (this.fogDirty) this.updateFog();
+    this.units.update(
+      this.cam.camera,
+      this.cam.distance,
+      this.width,
+      this.height,
+      this.timer.getElapsed(),
+      new Set(useSim.getState().selectedUnits),
+      useSim.getState().player >= 0 && useSim.getState().phase === 'playing',
+    );
     this.composer.render(dt);
 
     if (this.cam.moved || this.labelsDirty) {
@@ -378,9 +535,13 @@ export class Engine {
     if (this.settings.graphics.showFps) {
       this.fpsAccum.frames++;
       this.fpsAccum.time += dt;
+      this.fpsAccum.cpu += performance.now() - cpuStart;
       if (this.fpsAccum.time >= 0.5) {
-        useGame.setState({ fps: Math.round(this.fpsAccum.frames / this.fpsAccum.time) });
-        this.fpsAccum = { frames: 0, time: 0 };
+        useGame.setState({
+          fps: Math.round(this.fpsAccum.frames / this.fpsAccum.time),
+          frameCpuMs: this.fpsAccum.cpu / this.fpsAccum.frames,
+        });
+        this.fpsAccum = { frames: 0, time: 0, cpu: 0 };
       }
     }
   };
@@ -391,6 +552,8 @@ export class Engine {
     this.unsubs.forEach((u) => u());
     this.composer.dispose();
     this.map.dispose();
+    this.units.dispose();
+    this.boxEl.remove();
     this.renderer.dispose();
   }
 }

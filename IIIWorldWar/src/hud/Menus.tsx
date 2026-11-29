@@ -247,19 +247,30 @@ export function MapLegend() {
   const mode = useGame((s) => s.mapMode);
   const relations = useSim((s) => s.relations);
   const country = useGame((s) => (relations ? s.countries[relations.index] : undefined));
-  if (mode !== 'economy' && mode !== 'diplomacy') return null;
+  if (mode !== 'economy' && mode !== 'diplomacy' && mode !== 'logistics' && mode !== 'intel') return null;
 
-  const gradient =
-    mode === 'economy'
-      ? 'linear-gradient(90deg,#7a2b2b,#b0603a,#c9a23f,#5f9a4a,#3fa0a8)'
-      : 'linear-gradient(90deg,#b8322a,#c0703a,#6b7178,#4f86b8,#2f6fd0)';
+  const gradient = {
+    economy: 'linear-gradient(90deg,#7a2b2b,#b0603a,#c9a23f,#5f9a4a,#3fa0a8)',
+    diplomacy: 'linear-gradient(90deg,#b8322a,#c0703a,#6b7178,#4f86b8,#2f6fd0)',
+    logistics: 'linear-gradient(90deg,#2a2a2a,#c7381f,#f2c640,#4cb85e)',
+    intel: 'linear-gradient(90deg,#141a1e,#1d3a33,#5fd3b0)',
+  }[mode];
   const title =
     mode === 'economy'
       ? t('legend.economy')
-      : country
-        ? t('legend.diplomacy', { name: countryName(country, lang) })
-        : t('legend.diplomacyNone');
-  const [lo, hi] = mode === 'economy' ? ['$300', '$100k'] : [t('rel.hostile'), t('rel.allied')];
+      : mode === 'logistics'
+        ? t('legend.logistics')
+        : mode === 'intel'
+          ? t('legend.intel')
+          : country
+            ? t('legend.diplomacy', { name: countryName(country, lang) })
+            : t('legend.diplomacyNone');
+  const [lo, hi] = {
+    economy: ['$300', '$100k'],
+    diplomacy: [t('rel.hostile'), t('rel.allied')],
+    logistics: [t('legend.noSupply'), t('legend.fullSupply')],
+    intel: [t('legend.hidden'), t('legend.visible')],
+  }[mode];
 
   return (
     <div className="hud-panel pointer-events-none absolute end-3 bottom-[5.5rem] w-64 px-3 py-2" data-testid="legend">

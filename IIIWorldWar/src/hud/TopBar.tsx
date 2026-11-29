@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { quitApp, inTauri } from '../ipc/bridge';
 import { countryName, useLang, useT } from '../i18n';
 import { SpeedControls } from './SimControls';
+import { WarBadge } from './MilitaryHud';
+import { useSim } from '../store/simStore';
 import { useGame } from '../store/gameStore';
 
 function CountrySearch() {
@@ -74,6 +76,8 @@ export function TopBar() {
   const setSettingsOpen = useGame((s) => s.setSettingsOpen);
   const showFps = useGame((s) => s.settings.graphics.showFps);
   const fps = useGame((s) => s.fps);
+  const cpu = useGame((s) => s.frameCpuMs);
+  const playerWars = useSim((s) => s.playerWars);
 
   return (
     <header className="hud-panel pointer-events-auto absolute inset-x-3 top-3 flex h-12 items-center gap-4 px-4">
@@ -85,8 +89,13 @@ export function TopBar() {
       <SpeedControls />
 
       <div className="flex-1" />
+      <WarBadge enemies={playerWars} />
       <CountrySearch />
-      {showFps && <span className="w-16 text-end font-mono text-xs text-radar-400">{fps} FPS</span>}
+      {showFps && (
+        <span className="w-28 text-end font-mono text-xs text-radar-400" data-testid="fps">
+          {fps} FPS · {cpu.toFixed(1)} ms
+        </span>
+      )}
       <button className="hud-btn text-sm" onClick={() => setSettingsOpen(true)}>
         {t('top.settings')}
       </button>

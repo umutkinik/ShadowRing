@@ -3,21 +3,38 @@
 export class WasmSim {
   free(): void;
   /**
+   * Katman sürümü (kontrol rev ‖ ikmal rev) — değişince `layers()` yeniden çekilir.
+   */
+  layersKey(): number;
+  /**
    * Kayıt başlığı (JSON), gövdeyi açmadan.
    */
   static saveHeader(bytes: Uint8Array): string;
+  /**
+   * `WW3E` olay karesi ya da boş dizi.
+   */
+  takeEvents(): Uint8Array;
   flushCommands(): void;
   /**
    * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
+   * `ids`: ülke ID raster'ı (tarayıcıda zaten çözülmüş olan), `terrain`: data/terrain.bin.
    */
-  constructor(meta_json: string, countries_json: string, blocs_json: string);
+  constructor(meta_json: string, countries_json: string, blocs_json: string, ids: Uint16Array, id_width: number, id_height: number, terrain: Uint8Array);
   load(bytes: Uint8Array): void;
   save(name: string, now_ms: number): Uint8Array;
   tick(): number;
   /**
+   * `WW3U` birim karesi; Fog of War oyuncunun gözünden.
+   */
+  units(): Uint8Array;
+  /**
    * Ülke ayrıntısı (JSON) ya da boş dize.
    */
   detail(index: number): string;
+  /**
+   * `WW3L` kontrol + ikmal katmanı.
+   */
+  layers(): Uint8Array;
   advance(ticks: number): void;
   /**
    * JSON komut (bkz. `Command`), örn. `{"type":"setTaxRate","country":3,"rate":0.2}`.
@@ -47,15 +64,19 @@ export interface InitOutput {
   readonly wasmsim_command: (a: number, b: number, c: number, d: number) => void;
   readonly wasmsim_detail: (a: number, b: number, c: number) => void;
   readonly wasmsim_flushCommands: (a: number) => void;
+  readonly wasmsim_layers: (a: number, b: number) => void;
+  readonly wasmsim_layersKey: (a: number) => number;
   readonly wasmsim_load: (a: number, b: number, c: number, d: number) => void;
-  readonly wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+  readonly wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
   readonly wasmsim_newGame: (a: number) => void;
   readonly wasmsim_relations: (a: number, b: number, c: number) => void;
   readonly wasmsim_revision: (a: number) => number;
   readonly wasmsim_save: (a: number, b: number, c: number, d: number, e: number) => void;
   readonly wasmsim_saveHeader: (a: number, b: number, c: number) => void;
   readonly wasmsim_snapshot: (a: number, b: number, c: number, d: number, e: number) => void;
+  readonly wasmsim_takeEvents: (a: number, b: number) => void;
   readonly wasmsim_tick: (a: number) => number;
+  readonly wasmsim_units: (a: number, b: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_export_0: (a: number, b: number) => number;
   readonly __wbindgen_export_1: (a: number, b: number, c: number) => void;

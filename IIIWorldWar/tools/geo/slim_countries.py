@@ -22,6 +22,7 @@ LANGS = ["en", "tr", "ru", "zh", "ar"]
 
 KEEP = {
     "ADM0_A3": "iso3",
+    "ISO_A2_EH": "iso2",
     "NAME": "name",
     "NAME_LONG": "name_long",
     "CONTINENT": "continent",

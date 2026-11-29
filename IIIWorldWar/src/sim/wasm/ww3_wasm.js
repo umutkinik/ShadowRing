@@ -65,6 +65,11 @@ function takeObject(idx) {
     return ret;
 }
 
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
 const cachedTextEncoder = (typeof TextEncoder !== 'undefined' ? new TextEncoder('utf-8') : { encode: () => { throw Error('TextEncoder not available') } } );
 
 const encodeString = (typeof cachedTextEncoder.encodeInto === 'function'
@@ -119,9 +124,20 @@ function passStringToWasm0(arg, malloc, realloc) {
     return ptr;
 }
 
-function getArrayU8FromWasm0(ptr, len) {
-    ptr = ptr >>> 0;
-    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+let cachedUint16ArrayMemory0 = null;
+
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
+}
+
+function passArray16ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 2, 2) >>> 0;
+    getUint16ArrayMemory0().set(arg, ptr / 2);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 const WasmSimFinalization = (typeof FinalizationRegistry === 'undefined')
@@ -140,6 +156,14 @@ export class WasmSim {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_wasmsim_free(ptr, 0);
+    }
+    /**
+     * Katman sürümü (kontrol rev ‖ ikmal rev) — değişince `layers()` yeniden çekilir.
+     * @returns {number}
+     */
+    layersKey() {
+        const ret = wasm.wasmsim_layersKey(this.__wbg_ptr);
+        return ret;
     }
     /**
      * Kayıt başlığı (JSON), gövdeyi açmadan.
@@ -172,16 +196,38 @@ export class WasmSim {
             wasm.__wbindgen_export_1(deferred3_0, deferred3_1, 1);
         }
     }
+    /**
+     * `WW3E` olay karesi ya da boş dizi.
+     * @returns {Uint8Array}
+     */
+    takeEvents() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsim_takeEvents(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayU8FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export_1(r0, r1 * 1, 1);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
     flushCommands() {
         wasm.wasmsim_flushCommands(this.__wbg_ptr);
     }
     /**
      * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
+     * `ids`: ülke ID raster'ı (tarayıcıda zaten çözülmüş olan), `terrain`: data/terrain.bin.
      * @param {string} meta_json
      * @param {string} countries_json
      * @param {string} blocs_json
+     * @param {Uint16Array} ids
+     * @param {number} id_width
+     * @param {number} id_height
+     * @param {Uint8Array} terrain
      */
-    constructor(meta_json, countries_json, blocs_json) {
+    constructor(meta_json, countries_json, blocs_json, ids, id_width, id_height, terrain) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
             const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_2);
@@ -190,7 +236,11 @@ export class WasmSim {
             const len1 = WASM_VECTOR_LEN;
             const ptr2 = passStringToWasm0(blocs_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_2);
             const len2 = WASM_VECTOR_LEN;
-            wasm.wasmsim_new(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+            const ptr3 = passArray16ToWasm0(ids, wasm.__wbindgen_export_0);
+            const len3 = WASM_VECTOR_LEN;
+            const ptr4 = passArray8ToWasm0(terrain, wasm.__wbindgen_export_0);
+            const len4 = WASM_VECTOR_LEN;
+            wasm.wasmsim_new(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, id_width, id_height, ptr4, len4);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
@@ -255,6 +305,23 @@ export class WasmSim {
         return ret >>> 0;
     }
     /**
+     * `WW3U` birim karesi; Fog of War oyuncunun gözünden.
+     * @returns {Uint8Array}
+     */
+    units() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsim_units(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayU8FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export_1(r0, r1 * 1, 1);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
      * Ülke ayrıntısı (JSON) ya da boş dize.
      * @param {number} index
      * @returns {string}
@@ -273,6 +340,23 @@ export class WasmSim {
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
             wasm.__wbindgen_export_1(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * `WW3L` kontrol + ikmal katmanı.
+     * @returns {Uint8Array}
+     */
+    layers() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsim_layers(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayU8FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export_1(r0, r1 * 1, 1);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
         }
     }
     /**
@@ -406,6 +490,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     __wbg_init.__wbindgen_wasm_module = module;
     cachedDataViewMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
 
 

@@ -8,7 +8,13 @@ export type SimCommand =
   | { type: 'setTaxRate'; country: number; rate: number }
   | { type: 'setMilitaryBudget'; country: number; pct: number }
   | { type: 'buildFactory'; country: number; kind: FactoryKind }
-  | { type: 'cancelConstruction'; country: number; index: number };
+  | { type: 'cancelConstruction'; country: number; index: number }
+  | { type: 'moveUnits'; country: number; units: number[]; cell: number }
+  | { type: 'stopUnits'; country: number; units: number[] }
+  | { type: 'recruit'; country: number; kind: import('./frame').UnitKindId }
+  | { type: 'declareWar'; country: number; target: number }
+  | { type: 'proposePeace'; country: number; target: number }
+  | { type: 'setAiAggression'; value: number };
 
 export interface Equipment {
   tanks: number;
@@ -52,7 +58,23 @@ export interface CountryDetail {
   constructionSlots: number;
   factoryCosts: [number, number];
   factoryDays: [number, number];
+  /** UNIT_KINDS sırasıyla */
+  recruitable: boolean[];
+  units: number[];
+  atWarWith: number[];
+  capitulated: boolean;
+  casualties: number;
+  warWeariness: number;
 }
+
+/** Yol bulma ızgarası (Rust nav::NAV_W/NAV_H) */
+export const NAV_W = 720;
+export const NAV_H = 360;
+export const lonLatToCell = (lon: number, lat: number) => {
+  const x = ((Math.floor(((lon + 180) / 360) * NAV_W) % NAV_W) + NAV_W) % NAV_W;
+  const y = Math.min(Math.max(Math.floor(((90 - lat) / 180) * NAV_H), 0), NAV_H - 1);
+  return y * NAV_W + x;
+};
 
 export interface SaveHeader {
   name: string;

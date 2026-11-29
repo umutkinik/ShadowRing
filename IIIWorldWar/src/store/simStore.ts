@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SimFrame } from '../sim/frame';
+import type { GameEvent, LayersFrame, SimFrame, UnitsFrame } from '../sim/frame';
 import type { Speed } from '../sim/backend';
 
 /** menu: ana menü · pick: yeni oyun, ülke seçimi · playing: oyun */
@@ -23,6 +23,19 @@ export interface SimState {
   pauseMenuOpen: boolean;
   saveDialog: 'save' | 'load' | null;
   toast: { text: string; kind: 'info' | 'error'; at: number } | null;
+  // ---- Faz 3 ----
+  /** Son birim karesi (Fog of War uygulanmış) */
+  units: UnitsFrame | null;
+  /** Kontrol (işgal) + ikmal katmanı */
+  layers: LayersFrame | null;
+  /** Seçili kendi birimlerinin kimlikleri */
+  selectedUnits: number[];
+  /** Son olaylar (en yeni başta) */
+  eventLog: { event: GameEvent; tick: number }[];
+  /** Savaş ilanı onayı bekleyen hedef ülke indeksi */
+  confirmWar: number | null;
+  /** Oyuncunun savaşta olduğu ülkeler */
+  playerWars: number[];
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -42,6 +55,12 @@ export const useSim = create<SimState>()((set) => ({
   pauseMenuOpen: false,
   saveDialog: null,
   toast: null,
+  units: null,
+  layers: null,
+  selectedUnits: [],
+  eventLog: [],
+  confirmWar: null,
+  playerWars: [],
 
   applyFrame: (f) =>
     set(() => ({

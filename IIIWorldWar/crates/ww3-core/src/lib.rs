@@ -15,15 +15,21 @@
 //!
 //! `parallel` özelliği (varsayılan) rayon ile çok çekirdekli çalışır; WASM derlemesinde kapalıdır.
 
+pub mod ai;
+pub mod combat;
 pub mod country;
 pub mod data;
 pub mod economy;
 pub mod geo;
+pub mod logistics;
 pub mod map;
+pub mod military;
+pub mod nav;
 pub mod save;
 pub mod sim;
 pub mod snapshot;
 pub mod state;
+pub mod war;
 
 pub use country::{CountryId, CountryMeta};
 pub use map::{WorldMap, WorldMapError};

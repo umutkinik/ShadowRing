@@ -9,6 +9,7 @@ import { MAP_MODES, useGame } from './store/gameStore';
 import { applyDocumentLanguage, useLang } from './i18n';
 import { MainMenu, MapLegend, PauseMenu, PickBanner, SaveDialog, Toast } from './hud/Menus';
 import { PlayerBar } from './hud/SimControls';
+import { ConfirmWar, UnitPanel } from './hud/MilitaryHud';
 import { sim } from './sim/controller';
 import { useSim } from './store/simStore';
 
@@ -40,12 +41,15 @@ function useHotkeys() {
         // Katmanlı geri: ayarlar → kayıt penceresi → seçim → duraklatma menüsü
         if (g.settingsOpen) g.setSettingsOpen(false);
         else if (s.saveDialog) useSim.setState({ saveDialog: null });
+        else if (s.confirmWar !== null) useSim.setState({ confirmWar: null });
+        else if (s.selectedUnits.length) useSim.setState({ selectedUnits: [] });
         else if (g.selectedId) g.select(0);
         else if (s.phase === 'playing') useSim.setState({ pauseMenuOpen: !s.pauseMenuOpen });
         else if (s.phase === 'pick') useSim.setState({ phase: 'menu' });
         return;
       }
-      const playing = s.phase === 'playing' && !s.pauseMenuOpen && !g.settingsOpen && !s.saveDialog;
+      const playing =
+        s.phase === 'playing' && !s.pauseMenuOpen && !g.settingsOpen && !s.saveDialog && s.confirmWar === null;
       if (playing && e.code === 'Space') {
         e.preventDefault();
         void sim.togglePause();
@@ -110,6 +114,8 @@ export default function App() {
           <StatusBar />
           <MapLegend />
           <MapModeBar />
+          <UnitPanel />
+          <ConfirmWar />
           <MainMenu />
           <PauseMenu />
           <SaveDialog />

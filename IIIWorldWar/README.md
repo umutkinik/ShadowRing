@@ -3,9 +3,10 @@
 Gerçek zamanlı küresel strateji (Real-Time Grand Strategy) — **Tauri v2 + Rust + Three.js**.
 Hedef platformlar: Windows x64, macOS (Apple Silicon & Intel). Dağıtım: Steam.
 
-> Durum: **Faz 2 tamam** — gerçek verili ekonomi simülasyonu (242 ülke), sabit tick döngüsü
-> (duraklat/1x/2x/4x), ikili kare akışı, `.ww3save` kayıt sistemi, mod klasörü, Ekonomi/Diplomasi
-> harita modları, ana menü + oyun içi HUD. (Faz 1: 3D harita, ayarlar, 5 dil.)
+> Durum: **Faz 3 tamam** — 2 300+ askeri birim (envanterden kurulur), paralel A* yol bulma,
+> saatlik çatışma motoru, ikmal hatları, Utility-AI, savaş/ateşkes/teslimiyet, Fog of War,
+> InstancedMesh ile bayraklı sayaçlar + 3B modeller, İkmal/İstihbarat harita modları.
+> (Faz 2: ekonomi simülasyonu, kayıt, modlar · Faz 1: 3D harita, ayarlar, 5 dil.)
 
 ## Hızlı başlangıç
 
@@ -41,8 +42,13 @@ IIIWorldWar/
 │   │   │   ├── economy.rs     #   bütçe, enflasyon, kaynaklar, dünya piyasası, askeri üretim
 │   │   │   ├── sim.rs         #   sabit tick döngüsü, komutlar, ekonomik oto-pilot
 │   │   │   ├── snapshot.rs    #   WW3F ikili kare (ön yüze akış)
-│   │   │   └── save.rs        #   .ww3save = başlık JSON + zstd(bincode(GameState))
-│   │   │   # Faz 3: military/ · pathfinding/ (A*) · logistics/ · ai/ (Utility-AI) · fow/
+│   │   │   ├── save.rs        #   .ww3save = başlık JSON + zstd(bincode(GameState))
+│   │   │   ├── nav.rs         #   720×360 ızgara + paralel A*
+│   │   │   ├── military.rs    #   birim türleri, envanterden kuruluş, takviye
+│   │   │   ├── combat.rs      #   hareket + muharebe + ele geçirme
+│   │   │   ├── logistics.rs   #   ikmal BFS, takviye, yakıt
+│   │   │   ├── war.rs         #   savaş/ittifak/ateşkes/teslimiyet
+│   │   │   └── ai.rs          #   Utility-AI
 │   │   ├── examples/bake_map.rs   # tarayıcı önizlemesi için haritayı önceden pişirir
 │   │   └── tests/natural_earth.rs # gerçek veriyle uçtan uca test
 │   ├── ww3-wasm/              # ✅ ww3-core'un WebAssembly bağlaması (tarayıcı önizlemesi)
@@ -109,6 +115,26 @@ iş parçacığı, tarayıcıda aynı kodun WASM derlemesi, Faz 4'te yetkili sun
 ikili formatında akar: saat ilerlerken 64 baytlık başlık, ülke verisi (~31 KB) yalnızca günlük
 güncellemede.
 
+**Askeri sistem (Faz 3).** Dünya 0,5°'lik (≈55 km) 720×360 yol bulma ızgarasına bölünür
+(`data/terrain.bin`: düz/tepelik/dağlık/yüksek dağ/kutup, gerçek yükseklik haritasından). Birimler
+(piyade, mekanize, zırhlı, topçu, hava kanadı, filo) ülkenin teçhizat envanterinden kurulur ve
+kayıplar envanterden takviye edilir. Saatlik döngü: yapay zekâ planı → **rayon ile paralel toplu A\*** →
+hareket → muharebe (güç × moral × ikmal × arazi; çözülen savunan çekilir, çekilemeyen kuşatılıp yok
+olur) → toprak ele geçirme. Günlük: ikmal BFS'i (kendi + müttefik çekirdek topraktan dost hat
+boyunca), takviye, yakıt tüketimi, savaş yorgunluğu, teslimiyet (toprağın ≥%75'i işgalde),
+seferberlik. Savaş ilanında hedefin askeri blok müttefikleri savunmaya katılır.
+Fog of War sunucu tarafında uygulanır: görülmeyen düşman birimleri ön yüze hiç gönderilmez.
+
+**Utility-AI.** 6 saatte bir her boşta birim için aday eylemler puanlanır: saldırı
+(değer × üstünlük ÷ mesafe ÷ kalabalık), geri çekilme (moral/güç düşük), hava desteği, deniz
+avı. Günlük stratejik kararlar: sınır komşusuna savaş (ilişki ≤ −90, güç oranı ≥ 1,3,
+`ai_aggression`), yorgun tarafların barışı, ateşkes tekliflerinin değerlendirilmesi.
+
+**Birim görselleri.** `WW3U` kareleri ~12 Hz gelir, konumlar enterpole edilir. Sayaçlar ekran
+uzayında ülke bazında kümelenir (yakınlaştıkça ayrışır): koyu plaka + gerçek bayrak
+(`public/textures/flags.png`, flag-icons MIT) + NATO sembolü + sayı + güç/moral çubukları, tek
+draw call. Yakın planda boyalı düşük poligonlu 3B modeller. Uzak zoom'da tarafsız birimler gizlenir.
+
 **Veri.** `data/countries.json`, World Bank göstergelerinden (GSYİH, nüfus, büyüme, enflasyon, vergi,
 borç, askeri harcama/personel, sanayi payları, petrol/gaz rantları, ekilebilir arazi) ve elle
 derlenmiş yaklaşık tablolardan (SIPRI nükleer başlıklar, worldsteel çelik, USGS nadir toprak,
@@ -141,11 +167,13 @@ sunar; gerekirse `slim_countries.py` kaynağı değiştirilerek seçilebilir.
 | Girdi | Eylem |
 |---|---|
 | Sol tık | Ülke seç (denize tık = seçimi kaldır) |
-| Sürükle (herhangi bir tuş) | Haritayı kaydır |
 | Teker | İmlece doğru yakınlaş/uzaklaş |
 | Çift tık | Ülkeye odaklan |
 | WASD / oklar · R/F | Kaydır · yakınlaş/uzaklaş |
-| F1–F5 | Siyasi / Arazi / Bölgesel / Ekonomi / Diplomasi harita modu |
+| F1–F7 | Siyasi / Arazi / Bölgesel / Ekonomi / Diplomasi / İkmal / İstihbarat |
+| Sol tık · sol-sürükle | Ülke/birlik seç · kutu seçimi (Shift: ekle) |
+| Sağ tık | Seçili birliklere hareket / saldırı emri |
+| Sağ/orta-sürükle | Haritayı kaydır |
 | Boşluk · 1 / 2 / 3 | Duraklat/devam · hız 1x / 2x / 4x |
 | Ctrl+S | Hızlı kayıt |
 | Esc | Seçimi kaldır → duraklatma menüsü (kaydet / yükle / ayarlar) |
@@ -154,6 +182,7 @@ sunar; gerekirse `slim_countries.py` kaynağı değiştirilerek seçilebilir.
 ## Veri lisansları
 
 - Natural Earth — kamu malı.
+- Bayraklar: flag-icons (MIT).
 - World Bank Open Data — CC BY 4.0. SIPRI / worldsteel / USGS / EIA değerleri yuvarlanmış atıflı tahminlerdir.
 - AWS Terrain Tiles (Mapzen/Tilezen) — SRTM, GMTED2010, ETOPO1 vb. açık kaynaklar; atıf: Mapzen.
 - Yazı tipleri (Rajdhani, JetBrains Mono, Roboto Condensed, Noto Sans Arabic) — SIL OFL.

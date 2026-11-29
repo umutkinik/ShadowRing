@@ -1,0 +1,109 @@
+//! Gerçek dünya + askeri sistem: konuşlanma, yapay zekâ ile savaş, ikmal, performans, determinizm.
+
+use std::{sync::Arc, time::Instant};
+
+use ww3_core::{
+    WorldMap,
+    data::GameData,
+    military::UnitKind,
+    nav::{NAV_H, NAV_W, NavGrid},
+    save,
+    sim::{Command, Simulation},
+    state::TICKS_PER_DAY,
+    war::GameEvent,
+};
+
+const GEOJSON: &[u8] = include_bytes!("../../../data/geo/countries_50m.geojson");
+const COUNTRIES: &str = include_str!("../../../data/countries.json");
+const BLOCS: &str = include_str!("../../../data/blocs.json");
+const TERRAIN: &[u8] = include_bytes!("../../../data/terrain.bin");
+
+fn data() -> Arc<GameData> {
+    let map = WorldMap::from_geojson(GEOJSON, 4096, 2048).unwrap();
+    let nav = NavGrid::build(&map.ids, map.width, map.height, TERRAIN, NAV_W, NAV_H, &map.countries);
+    Arc::new(GameData::build(map.countries, COUNTRIES, BLOCS, &[]).unwrap().with_nav(nav))
+}
+
+#[test]
+fn world_war_scenario() {
+    let data = data();
+    let t = Instant::now();
+    let mut sim = Simulation::new_game(data.clone());
+    eprintln!("yeni oyun + konuşlanma: {:?}, {} birim", t.elapsed(), sim.state.units.len());
+    assert!(sim.state.units.len() >= 2000, "en az 2000 birim beklenir: {}", sim.state.units.len());
+
+    let iso = |s: &str| data.index_of(s).unwrap() as u16;
+    let (rus, ukr, usa, tur) = (iso("RUS"), iso("UKR"), iso("USA"), iso("TUR"));
+    let count = |sim: &Simulation, c: u16, k: Option<UnitKind>| {
+        sim.state.units.iter().filter(|u| u.owner == c && k.is_none_or(|k| u.kind == k)).count()
+    };
+    eprintln!(
+        "USA {} (zırh {}, filo {}, hava {}) · TUR {} · RUS {} · UKR {}",
+        count(&sim, usa, None),
+        count(&sim, usa, Some(UnitKind::Armor)),
+        count(&sim, usa, Some(UnitKind::Fleet)),
+        count(&sim, usa, Some(UnitKind::AirWing)),
+        count(&sim, tur, None),
+        count(&sim, rus, None),
+        count(&sim, ukr, None)
+    );
+    assert!(count(&sim, usa, Some(UnitKind::Fleet)) >= 10);
+    assert!(count(&sim, tur, None) >= 30);
+    // Envanter birimlere dönüştü (rezerv kaldı)
+    let tanks = sim.state.countries[tur as usize].equipment.tanks;
+    assert!(tanks < 2200.0 * 0.5 && tanks > 0.0, "TUR rezerv tank {tanks}");
+
+    sim.queue(Command::SetAiAggression { value: 0.0 }); // yalnızca senaryodaki savaş
+    sim.queue(Command::DeclareWar { country: rus, target: ukr });
+    let ctl0 = sim.state.control_rev;
+    let t = Instant::now();
+    let days = 60;
+    let mut events = Vec::new();
+    for _ in 0..days * TICKS_PER_DAY {
+        sim.step();
+        events.extend(sim.take_events());
+    }
+    let el = t.elapsed();
+    eprintln!("{days} gün savaş: {el:?} ({:.1} ms/gün)", el.as_secs_f64() * 1000.0 / days as f64);
+    assert!(matches!(events[0], GameEvent::WarDeclared { attacker, defender, .. } if attacker == rus && defender == ukr));
+
+    let ukr_cells = &data.nav.as_ref().unwrap().country_cells[ukr as usize];
+    let occupied = ukr_cells.iter().filter(|&&c| sim.state.controller[c as usize] != ukr + 1).count();
+    let moving = sim.state.units.iter().filter(|u| u.owner == rus && !u.path.is_empty()).count();
+    eprintln!(
+        "UKR işgal: {occupied}/{} hücre · RUS hareketli birim {moving} · kayıplar RUS {:.0} UKR {:.0} · yorgunluk {:.2}/{:.2}",
+        ukr_cells.len(),
+        sim.state.countries[rus as usize].casualties,
+        sim.state.countries[ukr as usize].casualties,
+        sim.state.countries[rus as usize].war_weariness,
+        sim.state.countries[ukr as usize].war_weariness,
+    );
+    assert!(sim.state.control_rev != ctl0, "toprak el değiştirmeli");
+    assert!(sim.state.countries[ukr as usize].casualties > 0.0, "çatışma olmalı");
+    // İkmal hesaplandı
+    let sup: f32 = sim.state.units.iter().filter(|u| u.owner == rus).map(|u| u.supply).sum::<f32>()
+        / count(&sim, rus, None).max(1) as f32;
+    assert!(sup > 0.3 && sup <= 1.0, "ortalama ikmal {sup}");
+
+    // Fog of War: UKR oyuncusu gibi bakınca uzaktaki Rus birimleri (ör. Uzak Doğu) gönderilmez.
+    let all = ww3_core::snapshot::encode_units(&sim, None);
+    let fog = ww3_core::snapshot::encode_units(&sim, Some(ukr));
+    let count_of = |b: &[u8]| u32::from_le_bytes(b[12..16].try_into().unwrap());
+    eprintln!("birim karesi: tümü {} · UKR görüşü {} ({} KB)", count_of(&all), count_of(&fog), all.len() / 1024);
+    assert!(count_of(&fog) < count_of(&all) / 2);
+    let layers = ww3_core::snapshot::encode_layers(&sim, true).unwrap();
+    assert_eq!(layers.len(), 24 + 720 * 360 * 2 + 720 * 360 * (sim.supply_grid().0.is_some() as usize));
+    let d = sim.detail(rus as usize).unwrap();
+    assert!(d.at_war_with.contains(&ukr));
+
+    // Kayıt → yükleme → aynı gelecek (birimler dahil)
+    let bytes = save::encode(&sim.state, "savaş", 0.0).unwrap();
+    eprintln!("kayıt: {} KB", bytes.len() / 1024);
+    let (_, st) = save::decode(&bytes).unwrap();
+    let mut b = Simulation::from_state(data, st).unwrap();
+    for _ in 0..TICKS_PER_DAY * 5 {
+        sim.step();
+        b.step();
+    }
+    assert_eq!(sim.state, b.state);
+}

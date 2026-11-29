@@ -130,3 +130,186 @@ mod tests {
         assert_eq!(head[21], 1);
     }
 }
+
+// =====================================================================================
+// Faz 3: birimler, harita katmanları, olaylar
+// =====================================================================================
+
+use crate::military::Unit;
+use crate::nav::{NavGrid, cell_center};
+use crate::war::{GameEvent, allied};
+
+pub const UNITS_MAGIC: [u8; 4] = *b"WW3U";
+pub const LAYERS_MAGIC: [u8; 4] = *b"WW3L";
+pub const EVENTS_MAGIC: [u8; 4] = *b"WW3E";
+pub const UNIT_STRIDE: usize = 12;
+pub const UNITS_HEADER: usize = 16;
+pub const LAYERS_HEADER: usize = 24;
+
+/// Birim bayrakları (`WW3U` kaydının 8. alanı).
+pub mod flag {
+    pub const MOVING: u32 = 1;
+    pub const ENGAGED: u32 = 2;
+    pub const RETREATING: u32 = 4;
+    pub const LOW_SUPPLY: u32 = 8;
+    /// İzleyicinin kendisi ya da müttefiki
+    pub const FRIENDLY: u32 = 16;
+    pub const OWN: u32 = 32;
+    /// İzleyiciyle savaşta
+    pub const ENEMY: u32 = 64;
+}
+
+/// Görünürlük (Fog of War): izleyicinin ve müttefiklerinin kontrol ettiği hücreler + 1 hücre
+/// sınır radarı + dost birimlerin görüş yarıçapı. `None` izleyici → her şey görünür.
+pub fn visibility(sim: &Simulation, nav: &NavGrid, viewer: u16) -> Vec<bool> {
+    let st = &sim.state;
+    let data = &sim.data;
+    let mut vis = vec![false; nav.len()];
+    let n = data.len();
+    let friendly: Vec<bool> = (0..n as u16).map(|c| allied(data, st, viewer, c)).collect();
+    for (c, &ctrl) in st.controller.iter().enumerate() {
+        if ctrl != 0 && friendly[ctrl as usize - 1] {
+            vis[c] = true;
+            for (d, _) in nav.neighbors8(c as u32) {
+                vis[d as usize] = true;
+            }
+        }
+    }
+    for u in &st.units {
+        if friendly[u.owner as usize] {
+            for c in nav.cells_within(u.cell, u.stats().vision) {
+                vis[c as usize] = true;
+            }
+        }
+    }
+    vis
+}
+
+/// Birimin görüntü konumu: bulunduğu hücreden sıradaki hücreye `progress` kadar (sarmalı).
+pub fn unit_position(nav: &NavGrid, u: &Unit) -> (f32, f32, f32) {
+    let (lon, lat) = cell_center(nav.w, nav.h, u.cell);
+    let toward = u.engaged.or(u.path.last().copied());
+    let Some(next) = toward else { return (lon, lat, 0.0) };
+    let (mut nlon, nlat) = cell_center(nav.w, nav.h, next);
+    if nlon - lon > 180.0 {
+        nlon -= 360.0;
+    } else if lon - nlon > 180.0 {
+        nlon += 360.0;
+    }
+    let p = if u.engaged.is_some() { 0.35 } else { u.progress };
+    let heading = (nlat - lat).atan2(nlon - lon);
+    let mut x = lon + (nlon - lon) * p;
+    if x < -180.0 {
+        x += 360.0;
+    } else if x > 180.0 {
+        x -= 360.0;
+    }
+    (x, lat + (nlat - lat) * p, heading)
+}
+
+/// `WW3U`: | magic | u32 sürüm | u32 tick | u32 adet | f32[adet × 12] |
+/// Kayıt: id, boylam, enlem, sahip, tür, güç, moral, ikmal, bayraklar, hedef boylam, hedef enlem, yön (rad).
+/// Fog of War **burada** uygulanır: izleyicinin görmediği düşman birimleri hiç gönderilmez
+/// (istemci tarafında hile ile açılamaz — çok oyunculu yetkili sunucu ile aynı kural).
+pub fn encode_units(sim: &Simulation, viewer: Option<u16>) -> Vec<u8> {
+    let st = &sim.state;
+    let Some(nav) = sim.data.nav.as_deref() else {
+        let mut out = Vec::from(UNITS_MAGIC);
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&st.tick.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        return out;
+    };
+    let vis = viewer.map(|v| visibility(sim, nav, v));
+    let n = sim.data.len();
+    let friendly: Vec<bool> = match viewer {
+        Some(v) => (0..n as u16).map(|c| allied(&sim.data, st, v, c)).collect(),
+        None => vec![false; n],
+    };
+    let visible: Vec<&Unit> = st
+        .units
+        .iter()
+        .filter(|u| vis.as_ref().is_none_or(|vis| friendly[u.owner as usize] || vis[u.cell as usize]))
+        .collect();
+    let mut out = Vec::with_capacity(UNITS_HEADER + visible.len() * UNIT_STRIDE * 4);
+    out.extend_from_slice(&UNITS_MAGIC);
+    out.extend_from_slice(&1u32.to_le_bytes());
+    out.extend_from_slice(&st.tick.to_le_bytes());
+    out.extend_from_slice(&(visible.len() as u32).to_le_bytes());
+    for u in visible {
+        let (lon, lat, heading) = unit_position(nav, u);
+        let dest = u.engaged.or(u.path.first().copied()).map(|c| cell_center(nav.w, nav.h, c)).unwrap_or((lon, lat));
+        let mut f = 0u32;
+        if !u.path.is_empty() {
+            f |= flag::MOVING;
+        }
+        if u.engaged.is_some() {
+            f |= flag::ENGAGED;
+        }
+        if u.retreating {
+            f |= flag::RETREATING;
+        }
+        if u.supply < 0.3 {
+            f |= flag::LOW_SUPPLY;
+        }
+        if friendly[u.owner as usize] {
+            f |= flag::FRIENDLY;
+        }
+        if Some(u.owner) == viewer {
+            f |= flag::OWN;
+        }
+        if viewer.is_some_and(|v| sim.at_war(v, u.owner)) {
+            f |= flag::ENEMY;
+        }
+        for v in [
+            u.id as f32,
+            lon,
+            lat,
+            u.owner as f32,
+            u.kind as u8 as f32,
+            u.strength,
+            u.org,
+            u.supply,
+            f as f32,
+            dest.0,
+            dest.1,
+            heading,
+        ] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    out
+}
+
+/// `WW3L`: | magic | u32 sürüm | u32 w | u32 h | u32 kontrol rev | u32 bayrak (bit0: ikmal var) |
+/// u16[w*h] işgalci (ülke indeksi + 1; asıl sahibin kontrolündeyse 0) | u8[w*h] ikmal (0–255) |
+pub fn encode_layers(sim: &Simulation, with_supply: bool) -> Option<Vec<u8>> {
+    let nav = sim.data.nav.as_deref()?;
+    let st = &sim.state;
+    let (supply, _) = sim.supply_grid();
+    let supply = supply.filter(|_| with_supply);
+    let mut out = Vec::with_capacity(LAYERS_HEADER + nav.len() * 3);
+    out.extend_from_slice(&LAYERS_MAGIC);
+    out.extend_from_slice(&1u32.to_le_bytes());
+    out.extend_from_slice(&nav.w.to_le_bytes());
+    out.extend_from_slice(&nav.h.to_le_bytes());
+    out.extend_from_slice(&st.control_rev.to_le_bytes());
+    out.extend_from_slice(&(supply.is_some() as u32).to_le_bytes());
+    // İşgalci: kontrol eden asıl sahip değilse ülke indeksi + 1, değilse 0 (ön yüz şerit çizer).
+    for (&c, &home) in st.controller.iter().zip(&nav.home) {
+        let occ = if c != home { c } else { 0 };
+        out.extend_from_slice(&occ.to_le_bytes());
+    }
+    if let Some(s) = supply {
+        out.extend_from_slice(s);
+    }
+    Some(out)
+}
+
+/// `WW3E`: | magic | u32 sürüm | JSON dizi (UTF-8) |
+pub fn encode_events(events: &[GameEvent]) -> Vec<u8> {
+    let mut out = Vec::from(EVENTS_MAGIC);
+    out.extend_from_slice(&1u32.to_le_bytes());
+    out.extend_from_slice(&serde_json::to_vec(events).unwrap_or_else(|_| b"[]".to_vec()));
+    out
+}

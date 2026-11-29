@@ -5,12 +5,13 @@
 //! birleştirilir (nesneler alan alan, diğer değerler üzerine yazılır). Böylece bir mod
 //! yalnızca `{"countries": {"TUR": {"military": {"tanks": 3000}}}}` yazarak tek bir değeri değiştirebilir.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::country::CountryMeta;
+use crate::nav::NavGrid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
@@ -132,6 +133,10 @@ pub struct GameData {
     pub country_blocs: Vec<Vec<u16>>,
     /// Başlangıç ilişkileri, `n*n`, satır-öncelikli, −100…100.
     pub initial_relations: Vec<i8>,
+    /// Aynı askeri blokta (NATO, KGAÖ, KİK…) mı? `n*n`.
+    pub military_allies: Vec<bool>,
+    /// Yol bulma ızgarası (Faz 3). Yoksa askeri sistem devre dışıdır (yalnızca ekonomi).
+    pub nav: Option<Arc<NavGrid>>,
 }
 
 /// `patch`'i `base` üzerine derinlemesine uygular.
@@ -230,8 +235,23 @@ impl GameData {
             rel[i * n + i] = 100;
         }
         let initial_relations = rel.into_iter().map(|v| v.clamp(-100, 100) as i8).collect();
+        let mut military_allies = vec![false; n * n];
+        for b in blocs.iter().filter(|b| b.kind == BlocKind::Military) {
+            for &a in &b.members {
+                for &c in &b.members {
+                    military_allies[a as usize * n + c as usize] = true;
+                }
+            }
+        }
 
-        Ok(Self { meta, inputs, blocs, country_blocs, initial_relations })
+        Ok(Self { meta, inputs, blocs, country_blocs, initial_relations, military_allies, nav: None })
+    }
+
+    /// Yol bulma ızgarasını ekler (`NavGrid::build`). Askeri sistemi etkinleştirir.
+    pub fn with_nav(mut self, nav: NavGrid) -> Self {
+        assert_eq!(nav.country_cells.len(), self.meta.len(), "ızgara ülke sayısı uyuşmuyor");
+        self.nav = Some(Arc::new(nav));
+        self
     }
 
     pub fn len(&self) -> usize {
@@ -256,6 +276,7 @@ pub(crate) mod tests {
         CountryMeta {
             id: CountryId(i + 1),
             iso3: iso.into(),
+            iso2: String::new(),
             name: iso.into(),
             names: Default::default(),
             name_long: iso.into(),

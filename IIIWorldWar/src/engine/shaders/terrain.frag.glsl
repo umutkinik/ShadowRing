@@ -21,6 +21,14 @@ uniform vec3 uSunDir;
 uniform float uBorderWidth;       // ekran pikseli
 uniform float uReliefStrength;
 uniform float uPaletteMix;
+// ---- Faz 3 katmanları (yol bulma ızgarası çözünürlüğünde, 0,5°) ----
+uniform usampler2D uOcc;          // işgalci ülke + 1 (0 = asıl sahibinde)
+uniform sampler2D uPolitical;     // siyasi palet (işgal şeritleri her modda siyasi renkte)
+uniform sampler2D uSupply;        // oyuncu ikmal alanı (0..1)
+uniform sampler2D uFog;           // görünürlük (1 = görünür)
+uniform ivec2 uNavSize;
+uniform int uFogEnabled;
+uniform int uOverlay;             // 0 yok · 1 ikmal · 2 istihbarat
 
 in vec2 vGeoUv;
 in vec3 vWorld;
@@ -188,6 +196,21 @@ void main() {
       vec3 pal = paletteAt(id) * (0.55 + 0.6 * diffuse);
       col = mix(terrain, pal, uPaletteMix);
     }
+    // İşgal: işgalcinin renginde çapraz şerit
+    ivec2 nc = clamp(ivec2(vGeoUv * vec2(uNavSize)), ivec2(0), uNavSize - 1);
+    int occ = int(texelFetch(uOcc, nc, 0).r);
+    if (occ > 0 && uMapMode != 1) {
+      float stripe = smoothstep(0.42, 0.5, abs(fract((vWorld.x - vWorld.z) * 1.4) - 0.5) * 2.0);
+      vec3 oc = texelFetch(uPolitical, ivec2(occ, 0), 0).rgb * (0.55 + 0.6 * diffuse);
+      col = mix(col, oc, (1.0 - stripe) * 0.85);
+    }
+    if (uOverlay == 1) {
+      // İkmal: kırmızı (zayıf) → yeşil (tam); menzil dışı karartılır
+      float s = texture(uSupply, vGeoUv).r;
+      vec3 sc = mix(vec3(0.78, 0.22, 0.16), vec3(0.95, 0.78, 0.25), smoothstep(0.0, 0.5, s));
+      sc = mix(sc, vec3(0.30, 0.72, 0.38), smoothstep(0.5, 1.0, s));
+      col = s > 0.004 ? mix(terrain, sc * (0.55 + 0.6 * diffuse), 0.8) : terrain * 0.45;
+    }
     if (id == uHovered) col = mix(col, vec3(1.0), 0.13);
     if (id == uSelected) {
       float pulse = 0.5 + 0.5 * sin(uTime * 2.6);
@@ -204,6 +227,19 @@ void main() {
   if (selLine > 0.0) {
     float pulse = 0.5 + 0.5 * sin(uTime * 2.6);
     col = mix(col, vec3(1.3, 1.08, 0.55) * (0.9 + 0.2 * pulse), selLine);
+  }
+
+  // Fog of War: görünmeyen bölgeler soluk ve karanlık
+  if (uFogEnabled == 1 || uOverlay == 2) {
+    float f = smoothstep(0.05, 0.95, texture(uFog, vGeoUv).r);
+    vec3 grey = vec3(dot(col, vec3(0.3, 0.59, 0.11)));
+    float dark = uOverlay == 2 ? 0.25 : 0.5;
+    col = mix(grey * dark, col, f);
+    if (uOverlay == 2) {
+      // İstihbarat: radar kapsaması yeşil tarama
+      float g = max(gridLine(vWorld.x, 2.0), gridLine(vWorld.z, 2.0));
+      col = mix(col, vec3(0.37, 0.83, 0.69), f * (0.12 + 0.25 * g));
+    }
   }
 
   // sRGB yazım değerleri → doğrusal; çıkış renk uzayı dönüşümü three.js'e bırakılır.

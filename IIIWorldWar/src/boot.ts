@@ -2,6 +2,7 @@
 
 import { getAppInfo, loadCountries, loadIdRaster, loadSettings } from './ipc/bridge';
 import { loadHeightField, loadTexture } from './engine/assets';
+import { loadFlagAtlas } from './engine/UnitLayer';
 import type { EngineAssets } from './engine/Engine';
 import { useGame } from './store/gameStore';
 import { initSim } from './sim/controller';
@@ -25,17 +26,18 @@ async function run(): Promise<EngineAssets> {
     const texturesP = Promise.all([
       loadHeightField('/textures/heightmap.png'),
       loadTexture('/textures/normalmap.webp'),
+      loadFlagAtlas().catch((e) => (console.warn('bayrak atlası yüklenemedi', e), null)),
     ]);
     const [countries, raster] = await Promise.all([loadCountries(), loadIdRaster()]);
     useGame.setState({ countries });
     // Simülasyon arka ucu: masaüstünde Rust iş parçacığı, tarayıcıda Rust→WASM.
-    await initSim(countries);
+    await initSim(countries, raster);
 
     g.setStage('textures');
-    const [heights, normalTex] = await texturesP;
+    const [heights, normalTex, flags] = await texturesP;
 
     g.setStage('gpu');
-    return { raster, countries, heights, normalTex };
+    return { raster, countries, heights, normalTex, flags };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     useGame.getState().fail(msg);

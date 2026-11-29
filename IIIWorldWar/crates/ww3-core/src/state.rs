@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::military::Unit;
+
 pub const RESOURCE_COUNT: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +168,10 @@ pub struct CountryState {
     pub coastal: bool,
     pub budget: Budget,
     pub base: Baseline,
+    /// Teslim oldu (kendi topraklarının çoğu işgal altında) — savaşlardan çekilir.
+    pub capitulated: bool,
+    /// Toplam asker kaybı (kişi)
+    pub casualties: f64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -185,8 +191,51 @@ pub struct GameState {
     pub market: Market,
     /// `n*n` ikili ilişkiler (−100…100).
     pub relations: Vec<i8>,
-    /// Determinizm için tohum (Faz 3 olaylarında kullanılacak).
+    /// Deterministik rastgele sayı üretecinin durumu (xorshift64*).
     pub seed: u64,
+    // ---- Faz 3: askeri ----
+    pub units: Vec<Unit>,
+    pub next_unit_id: u32,
+    pub wars: Vec<War>,
+    pub next_war_id: u32,
+    /// Izgara hücresi başına fiili kontrol: ülke indeksi + 1 (0 = deniz). Başlangıçta `NavGrid::home`.
+    pub controller: Vec<u16>,
+    /// Kontrol haritası her değiştiğinde artar (harita katmanı akışı için).
+    pub control_rev: u32,
+    /// Yapay zekânın savaş başlatma eğilimi (0 = asla, 1 = saldırgan).
+    pub ai_aggression: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct War {
+    pub id: u32,
+    /// İlk eleman savaşı başlatan (lider).
+    pub attackers: Vec<u16>,
+    /// İlk eleman hedef (lider); diğerleri askeri ittifak gereği katılanlar.
+    pub defenders: Vec<u16>,
+    pub start_tick: u32,
+}
+
+impl War {
+    pub fn involves(&self, c: u16) -> bool {
+        self.attackers.contains(&c) || self.defenders.contains(&c)
+    }
+    pub fn opposed(&self, a: u16, b: u16) -> bool {
+        (self.attackers.contains(&a) && self.defenders.contains(&b))
+            || (self.attackers.contains(&b) && self.defenders.contains(&a))
+    }
+}
+
+impl GameState {
+    /// xorshift64* — deterministik, kayıtla birlikte saklanır.
+    pub fn next_random(&mut self) -> f64 {
+        let mut x = self.seed.max(1);
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.seed = x;
+        (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
 }
 
 pub const START_YEAR: i32 = 2027;
