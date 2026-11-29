@@ -226,6 +226,10 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &m
                 {
                     continue;
                 }
+                // Caydırıcılık: nükleer silahı olmayan, nükleer güce saldırmaz
+                if crate::nuclear::armed(st, b) && !crate::nuclear::armed(st, a) {
+                    continue;
+                }
                 let ratio = power(st, a) / power(st, b).max(1.0);
                 if ratio < 1.3 {
                     continue;

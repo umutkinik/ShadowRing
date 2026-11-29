@@ -133,6 +133,11 @@ impl WasmSim {
         self.sim.diplomacy(player as u16, target as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
     }
 
+    #[wasm_bindgen(js_name = nuclearPreview)]
+    pub fn nuclear_preview(&self, player: u32, cell: u32) -> String {
+        serde_json::to_string(&self.sim.nuclear_preview(player as u16, cell)).unwrap_or_default()
+    }
+
     /// Oyuncu hedefleri (JSON) ya da boş dize.
     pub fn objectives(&self, player: u32) -> String {
         self.sim.objectives(player as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()

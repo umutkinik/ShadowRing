@@ -159,6 +159,28 @@ function PlayerStrip() {
   );
 }
 
+/** Nükleer hedefleme düğmesi (yalnızca fırlatmaya hazır başlığı olan oyuncuda). */
+function NukeButton() {
+  const t = useT();
+  const armed = useSim((s) => s.phase === 'playing' && !!s.playerDetail?.nuclearArmed && s.playerDetail.index === s.player);
+  const targeting = useSim((s) => s.nukeTargeting);
+  const player = useSim((s) => s.player);
+  useSim((s) => s.revision);
+  if (!armed) return null;
+  const count = Math.floor(field(useSim.getState(), player, F.NUCLEAR_WARHEADS));
+  return (
+    <button
+      className={`hud-btn flex items-center gap-1.5 !px-2 text-sm ${targeting ? '!border-alert-500 !text-alert-500' : ''}`}
+      data-testid="nuke-button"
+      title={t(targeting ? 'nuke.targeting' : 'nuke.button')}
+      onClick={() => useSim.setState({ nukeTargeting: !targeting, nukeTarget: null })}
+    >
+      <Icon name="nuclear" className="h-4 w-4" />
+      <span className="font-mono">{count}</span>
+    </button>
+  );
+}
+
 /** Dünya gerilimi: düzey yükseldikçe büyük güçler yaptırımdan müdahaleye tırmanır. */
 function TensionGauge() {
   const t = useT();
@@ -220,6 +242,7 @@ export function TopBar() {
         </span>
       )}
       {phase !== 'menu' && <TensionGauge />}
+      <NukeButton />
       <WarBadge enemies={playerWars} />
       <CountrySearch />
       <SpeedControls />

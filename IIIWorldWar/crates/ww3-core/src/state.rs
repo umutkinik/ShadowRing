@@ -226,6 +226,11 @@ pub struct GameState {
     pub tension_level: u8,
     /// (uygulayan, hedef)
     pub sanctions: Vec<(u16, u16)>,
+    // ---- Nükleer ----
+    /// Vurulan hücreler: (hücre, tick)
+    pub nuked: Vec<(u32, u32)>,
+    /// Bekleyen misillemeler: (kurban, saldıran)
+    pub retaliations: Vec<(u16, u16)>,
 }
 
 /// Eğitimdeki birim: teçhizat ve insan gücü peşin düşülür, `done` tick'inde konuşlanır.

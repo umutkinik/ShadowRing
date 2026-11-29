@@ -27,6 +27,7 @@ pub mod logistics;
 pub mod map;
 pub mod military;
 pub mod nav;
+pub mod nuclear;
 pub mod objectives;
 pub mod peace;
 pub mod save;

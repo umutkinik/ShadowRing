@@ -82,6 +82,8 @@ pub enum Command {
     SetArmyStance { country: u16, army: u8, stance: Stance },
     /// Barış konferansı kararı (yalnızca galip).
     PeaceTerms { country: u16, loser: u16, terms: crate::peace::Terms },
+    /// Nükleer saldırı (hedef: ızgara hücresi)
+    NuclearStrike { country: u16, cell: u32 },
 }
 
 impl Command {
@@ -104,7 +106,8 @@ impl Command {
             | Command::AnswerOffer { country, .. }
             | Command::AssignArmy { country, .. }
             | Command::SetArmyStance { country, .. }
-            | Command::PeaceTerms { country, .. } => Some(*country),
+            | Command::PeaceTerms { country, .. }
+            | Command::NuclearStrike { country, .. } => Some(*country),
             Command::SetPlayer { .. } | Command::ClearPlayer | Command::SetAiAggression { .. } => None,
         }
     }
@@ -172,6 +175,8 @@ impl Simulation {
             puppets: Vec::new(),
             tension: 15.0, // 2027 dünyası sakin başlamaz
             tension_level: 0,
+            nuked: Vec::new(),
+            retaliations: Vec::new(),
             sanctions: Vec::new(),
         };
         let mut sim = Self::wrap(data, state);
@@ -458,7 +463,8 @@ impl Simulation {
         let wars_before = self.state.wars.len();
         war::check_capitulation(&mut self.state, &data, nav, &mut self.events);
         crate::peace::daily(&mut self.state, &data, nav, &humans, &mut self.events);
-        let escalated = crate::escalation::daily(&mut self.state, &data, &humans, &mut self.events);
+        let escalated = crate::escalation::daily(&mut self.state, &data, &humans, &mut self.events)
+            | crate::nuclear::daily(&mut self.state, &data, nav, &at_war, &humans, &mut self.events);
         let changed = ai::daily_decisions(&mut self.state, &ctx, &humans, &mut self.events);
         if changed || escalated || wars_before != self.state.wars.len() {
             self.rebuild_war_matrix();
@@ -519,6 +525,7 @@ impl Simulation {
                 | Command::AssignArmy { .. }
                 | Command::SetArmyStance { .. }
                 | Command::PeaceTerms { .. }
+                | Command::NuclearStrike { .. }
         ) {
             return self.apply_military(cmd);
         }
@@ -608,6 +615,12 @@ impl Simulation {
             Command::SetArmyStance { country, army, stance } => {
                 if let Some(a) = self.state.armies.iter_mut().find(|a| a.owner == country && a.id == army) {
                     a.stance = stance;
+                }
+            }
+            Command::NuclearStrike { country, cell } => {
+                if let Some(nav) = self.data.nav.clone() {
+                    let at_war = self.at_war.clone();
+                    crate::nuclear::strike(&mut self.state, &self.data, &nav, &at_war, country, cell, &mut self.events);
                 }
             }
             Command::PeaceTerms { country, loser, terms } => {
@@ -758,6 +771,11 @@ impl Simulation {
         for id in 1..next {
             self.state.armies.push(Army { owner: country, id, stance: Stance::Manual });
         }
+    }
+
+    /// Nükleer saldırı önizlemesi (onay penceresi).
+    pub fn nuclear_preview(&self, player: u16, cell: u32) -> crate::nuclear::StrikePreview {
+        crate::nuclear::preview(&self.state, &self.data, &self.at_war, player, cell)
     }
 
     pub fn objectives(&self, player: u16) -> Option<crate::objectives::ObjectivesView> {
@@ -930,6 +948,8 @@ impl Simulation {
             auto_command: self.state.auto_command.contains(&(i as u16)),
             neighbors: self.data.nav.as_ref().map(|nav| nav.neighbors[i].clone()).unwrap_or_default(),
             armies: self.state.armies.iter().filter(|a| a.owner as usize == i).cloned().collect(),
+            nuked: self.state.nuked.iter().map(|x| x.0).collect(),
+            nuclear_armed: crate::nuclear::armed(&self.state, i as u16),
             sanctioners: self.state.sanctions.iter().filter(|s| s.1 as usize == i).map(|s| s.0).collect(),
             sanction_pressure: crate::escalation::pressure(&self.state, i as u16) as f32,
             annexed_by: crate::peace::annexed_by(&self.state, i as u16),
@@ -1002,6 +1022,10 @@ pub struct CountryDetail {
     /// Kara komşuları (ülke indeksleri)
     pub neighbors: Vec<u16>,
     pub armies: Vec<Army>,
+    /// Dünyada nükleer saldırıya uğramış hücreler (harita izi)
+    pub nuked: Vec<u32>,
+    /// Fırlatmaya hazır mı (başlık + füze)
+    pub nuclear_armed: bool,
     /// Yaptırım: uygulayanlar ve ekonomik baskı (0..0,6)
     pub sanctioners: Vec<u16>,
     pub sanction_pressure: f32,

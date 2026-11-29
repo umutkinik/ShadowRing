@@ -13,6 +13,7 @@ export const wasmsim_layersKey: (a: number) => number;
 export const wasmsim_load: (a: number, b: number, c: number, d: number) => void;
 export const wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
 export const wasmsim_newGame: (a: number) => void;
+export const wasmsim_nuclearPreview: (a: number, b: number, c: number, d: number) => void;
 export const wasmsim_objectives: (a: number, b: number, c: number) => void;
 export const wasmsim_relations: (a: number, b: number, c: number) => void;
 export const wasmsim_revision: (a: number) => number;

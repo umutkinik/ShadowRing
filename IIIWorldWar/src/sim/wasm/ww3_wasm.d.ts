@@ -23,6 +23,7 @@ export class WasmSim {
    */
   warSummary(player: number): string;
   flushCommands(): void;
+  nuclearPreview(player: number, cell: number): string;
   diplomacyOverview(player: number): string;
   /**
    * `meta_json`: harita ülke listesi (CountryMeta[]), diğerleri data/ dosyalarının içeriği.
@@ -84,6 +85,7 @@ export interface InitOutput {
   readonly wasmsim_load: (a: number, b: number, c: number, d: number) => void;
   readonly wasmsim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
   readonly wasmsim_newGame: (a: number) => void;
+  readonly wasmsim_nuclearPreview: (a: number, b: number, c: number, d: number) => void;
   readonly wasmsim_objectives: (a: number, b: number, c: number) => void;
   readonly wasmsim_relations: (a: number, b: number, c: number) => void;
   readonly wasmsim_revision: (a: number) => number;

@@ -26,6 +26,7 @@ pub enum GameEvent {
     PeaceConference { loser: u16, victor: u16 },
     /// Gerilim düzeyi yükseldi (1 gergin · 2 kriz · 3 dünya savaşı)
     TensionLevel { level: u8 },
+    NuclearStrike { by: u16, target: u16, cell: u32, intercepted: bool },
     SanctionImposed { from: u16, to: u16 },
     ArmsSent { from: u16, to: u16 },
     /// `country`, `with`'in yanında `against`'e karşı savaşa girdi

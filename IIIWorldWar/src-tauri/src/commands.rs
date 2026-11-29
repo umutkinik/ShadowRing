@@ -198,6 +198,19 @@ pub fn sim_diplomacy_overview(
 }
 
 #[tauri::command]
+pub fn sim_nuclear_preview(
+    host: State<SimHost>,
+    net: State<NetState>,
+    player: u16,
+    cell: u32,
+) -> Option<ww3_core::nuclear::StrikePreview> {
+    if let Some(c) = net.client() {
+        return net::rpc(&c, RpcRequest::NuclearPreview { player, cell }).ok();
+    }
+    host.read(|s| s.nuclear_preview(player, cell))
+}
+
+#[tauri::command]
 pub fn sim_objectives(
     host: State<SimHost>,
     net: State<NetState>,

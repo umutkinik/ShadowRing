@@ -45,6 +45,10 @@ export interface SimState {
   diploOverview: import('../sim/types').DiploOverview | null;
   objectives: import('../sim/types').ObjectivesView | null;
   endScreen: 'victory' | 'defeat' | null;
+  /** Nükleer hedefleme kipi / onay bekleyen hedef / son patlama (canlandırma) */
+  nukeTargeting: boolean;
+  nukeTarget: { cell: number; lon: number; lat: number } | null;
+  blast: { cell: number; nonce: number } | null;
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -76,6 +80,9 @@ export const useSim = create<SimState>()((set) => ({
   diploOverview: null,
   objectives: null,
   endScreen: null,
+  nukeTargeting: false,
+  nukeTarget: null,
+  blast: null,
 
   applyFrame: (f) =>
     set(() => ({

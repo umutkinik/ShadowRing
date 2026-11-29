@@ -62,6 +62,11 @@ function describeEvent(e: GameEvent): string {
       return tr('event.objective', { x: tr(`obj.${e.kind}` as MessageKey, { b: '' }).replace(/[:：]\s*$/, '') });
     case 'victory':
       return tr('end.victory');
+    case 'nuclearStrike': {
+      const city = cityNear(e.cell, countries[e.target]?.iso3);
+      const where = city && city.cell === e.cell ? cityName(city, lang) : name(e.target);
+      return tr(e.intercepted ? 'event.nukeIntercepted' : 'event.nuke', { a: name(e.by), x: where });
+    }
     case 'tensionLevel':
       return tr(`tension.reached.${Math.min(3, Math.max(1, e.level))}` as MessageKey);
     case 'sanctionImposed':
@@ -123,6 +128,10 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
             if ((e.type === 'objectiveCompleted' || e.type === 'victory') && e.country !== p) continue;
             if (e.type === 'peaceConference' && e.victor !== p) continue; // sonucu ayrıca duyurulur
+            if (e.type === 'nuclearStrike') {
+              if (!e.intercepted) useSim.setState({ blast: { cell: e.cell, nonce: performance.now() } });
+              audio.play(e.intercepted ? 'alert' : 'nuke');
+            }
             // Yaptırım / silah yardımı: yalnızca oyuncu ya da savaştığı ülkeler taraf ise
             if (
               (e.type === 'sanctionImposed' || e.type === 'armsSent') &&
@@ -154,12 +163,14 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               e.type === 'diploRejected' ||
               e.type === 'warThreat' ||
               e.type === 'tensionLevel' ||
+              e.type === 'nuclearStrike' ||
               (e.type === 'intervention' && e.against === p) ||
               (e.type === 'sanctionImposed' && e.to === p) ||
               (e.type === 'capitulated' && e.country === p) ||
               (e.type === 'capitalCaptured' && e.country === p) ||
               (e.type === 'cityCaptured' && e.country === p);
-            audio.play(
+            if (e.type !== 'nuclearStrike')
+              audio.play(
               e.type === 'warDeclared' || e.type === 'intervention' || e.type === 'tensionLevel'
                 ? 'war'
                 : e.type === 'peaceSigned'
@@ -316,6 +327,7 @@ export const sim = {
   command: (cmd: SimCommand) => need().command(cmd),
   detail: (index: number) => need().detail(index),
   diplomacy: (player: number, target: number) => need().diplomacy(player, target),
+  nuclearPreview: (player: number, cell: number) => need().nuclearPreview(player, cell),
   diplomacyOverview: (player: number) => need().diplomacyOverview(player),
   listSaves: () => need().listSaves(),
   deleteSave: (id: string) => need().deleteSave(id),

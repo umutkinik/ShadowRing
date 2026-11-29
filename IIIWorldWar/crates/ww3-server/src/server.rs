@@ -416,6 +416,9 @@ fn handle(g: &mut Shared, id: u32, k: u8, payload: &[u8]) {
                 RpcRequest::Diplomacy { player, target } if own(player) => {
                     serde_json::to_vec(&g.sim.diplomacy(player, target))
                 }
+                RpcRequest::NuclearPreview { player, cell } if own(player) => {
+                    serde_json::to_vec(&g.sim.nuclear_preview(player, cell))
+                }
                 RpcRequest::Objectives { player } if own(player) => serde_json::to_vec(&g.sim.objectives(player)),
                 RpcRequest::DiplomacyOverview { player } if own(player) => {
                     serde_json::to_vec(&g.sim.diplomacy_overview(player))

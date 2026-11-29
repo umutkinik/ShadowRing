@@ -62,6 +62,7 @@ pub enum RpcRequest {
     Diplomacy { player: u16, target: u16 },
     DiplomacyOverview { player: u16 },
     Objectives { player: u16 },
+    NuclearPreview { player: u16, cell: u32 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

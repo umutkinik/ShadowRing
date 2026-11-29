@@ -21,7 +21,21 @@ export type SimCommand =
   | { type: 'answerOffer'; country: number; from: number; accept: boolean }
   | { type: 'assignArmy'; country: number; units: number[]; army: number }
   | { type: 'setArmyStance'; country: number; army: number; stance: Stance }
-  | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind };
+  | { type: 'peaceTerms'; country: number; loser: number; terms: PeaceTermsKind }
+  | { type: 'nuclearStrike'; country: number; cell: number };
+
+export interface StrikePreview {
+  blocked: string | null;
+  target: number | null;
+  interceptChance: number;
+  city: boolean;
+  deaths: number;
+  enemyUnits: number;
+  ownUnits: number;
+  retaliation: boolean;
+  firstUse: boolean;
+  warheads: number;
+}
 
 export type PeaceTermsKind = 'annex' | 'puppet' | 'liberate';
 
@@ -180,6 +194,8 @@ export interface CountryDetail {
   autoCommand: boolean;
   neighbors: number[];
   armies: { owner: number; id: number; stance: Stance }[];
+  nuked: number[];
+  nuclearArmed: boolean;
   sanctioners: number[];
   sanctionPressure: number;
   annexedBy: number | null;

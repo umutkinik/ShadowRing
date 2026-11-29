@@ -20,6 +20,8 @@ import { LabelLayer } from './LabelLayer';
 import { StrategyCamera } from './StrategyCamera';
 import { WorldMap } from './WorldMap';
 import { RiverLayer } from './RiverLayer';
+import { NukeLayer } from './NukeLayer';
+import { lonLatToCell } from '../sim/types';
 import { UnitLayer, type FlagAtlas } from './UnitLayer';
 import { loadUnitModels } from './unitModels';
 import { U, UF, VISION } from '../sim/frame';
@@ -39,6 +41,7 @@ const EDGE_PAN_PX = 6;
 
 export class Engine {
   private readonly rivers: RiverLayer;
+  private readonly nukes: NukeLayer;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly cam: StrategyCamera;
@@ -111,6 +114,8 @@ export class Engine {
     this.scene.add(this.map.mesh);
     this.rivers = new RiverLayer((x, z) => this.map.heightAt(x, z));
     this.scene.add(this.rivers.mesh);
+    this.nukes = new NukeLayer((x, z) => this.map.heightAt(x, z));
+    this.scene.add(this.nukes.group);
     // Birim modelleri için ışık (arazi kendi shader'ında aydınlatılır)
     this.scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3428, 1.6));
     const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
@@ -233,6 +238,9 @@ export class Engine {
             this.updateLivePalette();
           }
         }
+        if (st.playerDetail !== prev.playerDetail && st.playerDetail) this.nukes.setScars(st.playerDetail.nuked);
+        if (st.blast !== prev.blast && st.blast) this.nukes.blast(st.blast.cell, performance.now() / 1000);
+        if (st.nukeTargeting !== prev.nukeTargeting) this.canvas.style.cursor = st.nukeTargeting ? 'crosshair' : '';
         if (st.units !== prev.units && st.units) {
           this.units.setFrame(st.units);
           this.fogDirty = true;
@@ -440,6 +448,13 @@ export class Engine {
         return;
       }
       if (d.moved) return;
+      if (d.button === 0 && useSim.getState().nukeTargeting) {
+        // Nükleer hedefleme: tıklanan nokta onay penceresine gider
+        this.pickRay.setFromCamera(this.toNdc(e.clientX, e.clientY, new THREE.Vector2()), this.cam.camera);
+        const p = this.map.intersect(this.pickRay.ray, this.pickPoint);
+        if (p) useSim.setState({ nukeTarget: { cell: lonLatToCell(p.x, -p.z), lon: p.x, lat: -p.z }, nukeTargeting: false });
+        return;
+      }
       if (d.button === 0) {
         const group = commanding ? this.units.pickAt(sx, sy) : null;
         if (group) {
@@ -568,6 +583,7 @@ export class Engine {
     this.map.tick(this.timer.getElapsed());
     if (this.fogDirty) this.updateFog();
     this.rivers.update(this.cam.distance, useGame.getState().mapMode === 'terrain');
+    this.nukes.update(now / 1000, this.cam.distance);
     this.units.update(
       this.cam.camera,
       this.cam.distance,

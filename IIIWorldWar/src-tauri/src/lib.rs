@@ -70,6 +70,7 @@ pub fn run() {
             commands::sim_diplomacy,
             commands::sim_diplomacy_overview,
             commands::sim_objectives,
+            commands::sim_nuclear_preview,
             commands::list_mods,
             commands::mp_host,
             commands::mp_join,

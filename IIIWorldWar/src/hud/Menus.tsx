@@ -7,6 +7,9 @@ import type { SaveInfo } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { toast, useSim } from '../store/simStore';
 import { mp } from '../sim/multiplayer';
+import { F, U, UF } from '../sim/frame';
+import { field } from '../store/simStore';
+import { formatUsdCompact, type MessageKey } from '../i18n';
 import { useMp } from '../store/mpStore';
 
 function MenuButton({ children, onClick, testId }: { children: string; onClick: () => void; testId?: string }) {
@@ -257,45 +260,143 @@ export function Toast() {
   );
 }
 
-/** Canlı veri harita modları için lejant. */
+/**
+ * Harita modu paneli (sağ alt): seçili modun ne gösterdiğini açıklar, oyuncuya ilişkin canlı özet
+ * verir ve o modla ilgili eylemleri sunar — modlar yalnızca renk değiştirmesin diye.
+ */
 export function MapLegend() {
   const t = useT();
   const lang = useLang();
   const mode = useGame((s) => s.mapMode);
+  const phase = useSim((s) => s.phase);
+  const player = useSim((s) => s.player);
   const relations = useSim((s) => s.relations);
+  const units = useSim((s) => s.units);
+  const ov = useSim((s) => s.diploOverview);
+  const wars = useSim((s) => s.playerWars.length);
+  useSim((s) => s.revision);
   const country = useGame((s) => (relations ? s.countries[relations.index] : undefined));
-  if (mode !== 'economy' && mode !== 'diplomacy' && mode !== 'logistics' && mode !== 'intel') return null;
+  if (phase === 'menu') return null;
 
-  const gradient = {
+  const gradient: Partial<Record<typeof mode, string>> = {
     economy: 'linear-gradient(90deg,#7a2b2b,#b0603a,#c9a23f,#5f9a4a,#3fa0a8)',
     diplomacy: 'linear-gradient(90deg,#b8322a,#c0703a,#6b7178,#4f86b8,#2f6fd0)',
     logistics: 'linear-gradient(90deg,#2a2a2a,#c7381f,#f2c640,#4cb85e)',
     intel: 'linear-gradient(90deg,#141a1e,#1d3a33,#5fd3b0)',
-  }[mode];
-  const title =
-    mode === 'economy'
-      ? t('legend.economy')
-      : mode === 'logistics'
-        ? t('legend.logistics')
-        : mode === 'intel'
-          ? t('legend.intel')
-          : country
-            ? t('legend.diplomacy', { name: countryName(country, lang) })
-            : t('legend.diplomacyNone');
-  const [lo, hi] = {
+  };
+  const ends: Partial<Record<typeof mode, [string, string]>> = {
     economy: ['$300', '$100k'],
     diplomacy: [t('rel.hostile'), t('rel.allied')],
     logistics: [t('legend.noSupply'), t('legend.fullSupply')],
     intel: [t('legend.hidden'), t('legend.visible')],
-  }[mode];
+  };
+
+  // Canlı özet + eylemler
+  const st = useSim.getState();
+  const openTab = (tab: 'overview' | 'diplomacy' | 'economy' | 'military') => {
+    useGame.setState({ panelTab: tab });
+    useGame.getState().focusCountry(player + 1);
+  };
+  let lowSupply: number[] = [];
+  let enemiesSeen = 0;
+  if (units) {
+    for (let i = 0; i < units.count; i++) {
+      const o = i * U.STRIDE;
+      const f = units.data[o + U.FLAGS] | 0;
+      if (f & UF.OWN && f & UF.LOW_SUPPLY) lowSupply.push(units.data[o + U.ID]);
+      if (f & UF.ENEMY) enemiesSeen++;
+    }
+  }
+  const facts: string[] = [];
+  const actions: { label: string; run: () => void; testId?: string }[] = [];
+  const hasPlayer = player >= 0;
+  switch (mode) {
+    case 'political':
+      if (hasPlayer) {
+        facts.push(t('mode.fact.wars', { n: wars }), t('mode.fact.pacts', { n: ov?.pacts.length ?? 0 }));
+        actions.push({ label: t('mode.act.myCountry'), run: () => openTab('overview') });
+      }
+      break;
+    case 'terrain':
+      facts.push(t('mode.fact.terrain1'), t('mode.fact.terrain2'));
+      break;
+    case 'economy':
+      if (hasPlayer && st.data) {
+        const n = st.data.length / st.fieldCount;
+        const mine = field(st, player, F.GDP_BN);
+        let rank = 1;
+        for (let i = 0; i < n; i++) if (field(st, i, F.GDP_BN) > mine) rank++;
+        const bal = field(st, player, F.BALANCE_BN) * 1e9;
+        facts.push(t('mode.fact.gdpRank', { n: rank }), t('mode.fact.balance', { x: `${bal >= 0 ? '+' : ''}${formatUsdCompact(bal, lang)}` }));
+        actions.push({ label: t('mode.act.economy'), run: () => openTab('economy'), testId: 'mode-economy' });
+      }
+      break;
+    case 'diplomacy':
+      if (relations) {
+        const row = relations.row;
+        let friends = 0;
+        let hostile = 0;
+        for (let i = 0; i < row.length; i++) {
+          if (i === relations.index) continue;
+          if (row[i] >= 50) friends++;
+          else if (row[i] <= -50) hostile++;
+        }
+        facts.push(t('mode.fact.relations', { a: friends, b: hostile }));
+      }
+      facts.push(t('mode.fact.diploClick'));
+      if (hasPlayer) actions.push({ label: t('mode.act.diplomacy'), run: () => openTab('diplomacy'), testId: 'mode-diplomacy' });
+      break;
+    case 'logistics':
+      if (hasPlayer) {
+        facts.push(t('mode.fact.lowSupply', { n: lowSupply.length }));
+        if (lowSupply.length) {
+          const ids = lowSupply;
+          actions.push({ label: t('mode.act.selectLow'), run: () => useSim.setState({ selectedUnits: ids }) });
+        }
+      }
+      break;
+    case 'intel':
+      if (hasPlayer) facts.push(t('mode.fact.enemies', { n: enemiesSeen }));
+      break;
+    default:
+      break;
+  }
+  lowSupply = [];
+  const title =
+    mode === 'diplomacy'
+      ? country
+        ? t('legend.diplomacy', { name: countryName(country, lang) })
+        : t('legend.diplomacyNone')
+      : t(`mapmode.${mode}` as MessageKey);
 
   return (
-    <div className="hud-panel pointer-events-none absolute end-2 bottom-16 w-64 px-3 py-2" data-testid="legend">
-      <div className="hud-label">{title}</div>
-      <div className="mt-1.5 h-2 w-full" style={{ background: gradient }} />
-      <div className="mt-1 flex justify-between font-mono text-[calc(0.72rem*var(--text-scale,1))] text-ink-600">
-        <span>{lo}</span>
-        <span>{hi}</span>
+    <div className="hud-panel pointer-events-auto absolute end-2 bottom-16 w-72 overflow-hidden" data-testid="legend">
+      <div className="hud-ribbon px-3 py-1 text-sm font-bold tracking-wide text-brass-300 uppercase">{title}</div>
+      <div className="space-y-1.5 px-3 py-2">
+        <p className="text-[calc(0.76rem*var(--text-scale,1))] leading-snug text-olive-400">{t(`mode.desc.${mode}` as MessageKey)}</p>
+        {gradient[mode] && (
+          <div>
+            <div className="h-2 w-full" style={{ background: gradient[mode] }} />
+            <div className="mt-0.5 flex justify-between font-mono text-[calc(0.68rem*var(--text-scale,1))] text-ink-600">
+              <span>{ends[mode]?.[0]}</span>
+              <span>{ends[mode]?.[1]}</span>
+            </div>
+          </div>
+        )}
+        {facts.map((f) => (
+          <div key={f} className="text-[calc(0.78rem*var(--text-scale,1))] font-semibold text-ink-100">
+            {f}
+          </div>
+        ))}
+        {actions.length > 0 && (
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {actions.map((a) => (
+              <button key={a.label} className="hud-btn flex-1 !py-1 text-xs" data-testid={a.testId} onClick={a.run}>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

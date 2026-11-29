@@ -55,7 +55,17 @@ export class StrategyCamera {
   private clamp(s: CamState) {
     s.distance = THREE.MathUtils.clamp(s.distance, MIN_DISTANCE, MAX_DISTANCE);
     s.x = THREE.MathUtils.clamp(s.x, -180, 180);
-    s.z = THREE.MathUtils.clamp(s.z, -LAT_LIMIT, LAT_LIMIT);
+    // Görüş alanı haritanın kuzey/güney kenarını aşmasın (kenarın ötesi boşluk olarak görünür).
+    // Kamera hedefin güneyinde durur ve kuzeye bakar: ekranın üstü kuzey, altı güney.
+    const tilt = StrategyCamera.tiltFor(s.distance);
+    const half = THREE.MathUtils.degToRad(this.camera.fov) / 2;
+    const height = Math.cos(tilt) * s.distance;
+    const back = Math.sin(tilt) * s.distance;
+    const north = height * Math.tan(Math.min(tilt + half, 1.45)) - back; // hedeften kuzeye görünen mesafe
+    const south = back - height * Math.tan(tilt - half); // hedeften güneye görünen mesafe
+    const lo = -90 + north;
+    const hi = 90 - south;
+    s.z = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(s.z, Math.max(lo, -LAT_LIMIT), Math.min(hi, LAT_LIMIT));
   }
 
   /** NDC konumundaki y=0 düzlemi noktası (verilen durum için). */

@@ -263,7 +263,7 @@ pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut V
 }
 
 /// `m` ülkesi `wi` savaşına katılır (savunan ya da saldıran tarafta).
-fn join(st: &mut GameState, data: &GameData, wi: usize, m: u16, with_defenders: bool, events: &mut Vec<GameEvent>) {
+pub fn join(st: &mut GameState, data: &GameData, wi: usize, m: u16, with_defenders: bool, events: &mut Vec<GameEvent>) {
     let n = data.len();
     let foes: Vec<u16> = if with_defenders { st.wars[wi].attackers.clone() } else { st.wars[wi].defenders.clone() };
     let (friend, foe) = if with_defenders {

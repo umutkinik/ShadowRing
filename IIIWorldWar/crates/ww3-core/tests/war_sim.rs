@@ -185,3 +185,54 @@ fn peace_conference_terms() {
     assert!(ww3_core::diplomacy::has_pact(&sim.state, tur, syr, ww3_core::diplomacy::PactKind::NonAggression));
     assert!(peace::annexed_by(&sim.state, syr).is_none());
 }
+
+/// Nükleer saldırı: mühimmat harcanır, birlikler erir, gerilim ve dünya tepkisi yükselir;
+/// nükleer güce sahip yapay zekâ kurban misilleme yapar.
+#[test]
+fn nuclear_strike_and_retaliation() {
+    use ww3_core::nuclear;
+    let data = data();
+    let iso = |s: &str| data.index_of(s).unwrap() as u16;
+    let (ind, pak, bra) = (iso("IND"), iso("PAK"), iso("BRA"));
+    let mut sim = Simulation::new_game(data.clone());
+    sim.queue(Command::SetAiAggression { value: 0.0 });
+    sim.queue(Command::SetPlayer { country: ind });
+    sim.step();
+    // Savaşta değilken vurulamaz
+    let cell = sim.state.units.iter().find(|u| u.owner == pak && u.kind == UnitKind::Infantry).unwrap().cell;
+    assert_eq!(sim.nuclear_preview(ind, cell).blocked.as_deref(), Some("notAtWar"));
+    sim.queue(Command::DeclareWar { country: ind, target: pak });
+    sim.step();
+    let p = sim.nuclear_preview(ind, cell);
+    assert!(p.blocked.is_none() && p.target == Some(pak) && p.first_use && p.retaliation && p.enemy_units > 0, "{p:?}");
+
+    let (w0, t0) = (nuclear::warheads(&sim.state, ind), sim.state.tension);
+    let rel0 = sim.relations_row(ind as usize)[bra as usize];
+    let pak_w0 = nuclear::warheads(&sim.state, pak);
+    let strength0: f32 = sim.state.units.iter().filter(|u| u.cell == cell).map(|u| u.strength).sum();
+    // Önleme şansa bağlı: isabet edene kadar (en çok 12 başlık) dene
+    let mut launched = 0.0;
+    let mut events = Vec::new();
+    while sim.state.nuked.is_empty() && launched < 12.0 {
+        sim.queue(Command::NuclearStrike { country: ind, cell });
+        sim.step();
+        launched += 1.0;
+        events.extend(sim.take_events());
+    }
+    assert!(!sim.state.nuked.is_empty(), "12 başlığın hiçbiri isabet etmedi");
+    assert_eq!(nuclear::warheads(&sim.state, ind), w0 - launched);
+    assert!(events.iter().any(|e| matches!(e, GameEvent::NuclearStrike { by, intercepted: false, .. } if *by == ind)));
+    let strength1: f32 = sim.state.units.iter().filter(|u| u.cell == cell).map(|u| u.strength).sum();
+    assert!(strength1 < strength0 * 0.5, "birlikler erimeli: {strength0} → {strength1}");
+    assert!(sim.state.tension >= (t0 + 30.0).min(100.0), "gerilim fırlamalı: {t0} → {}", sim.state.tension);
+    assert!(sim.relations_row(ind as usize)[bra as usize] < rel0 - 15, "dünya tepkisi");
+    assert!(sim.detail(ind as usize).unwrap().nuked.contains(&cell));
+
+    // Pakistan (nükleer yapay zekâ) ertesi gün karşılık verir
+    for _ in 0..TICKS_PER_DAY * 2 {
+        sim.step();
+        events.extend(sim.take_events());
+    }
+    assert!(nuclear::warheads(&sim.state, pak) < pak_w0, "misilleme bekleniyordu");
+    assert!(events.iter().any(|e| matches!(e, GameEvent::NuclearStrike { by, target, .. } if *by == pak && *target == ind)));
+}

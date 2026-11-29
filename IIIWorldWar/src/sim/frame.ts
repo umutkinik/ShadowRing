@@ -128,6 +128,7 @@ export type GameEvent =
   | { type: 'victory'; country: number }
   | { type: 'peaceConference'; loser: number; victor: number }
   | { type: 'tensionLevel'; level: number }
+  | { type: 'nuclearStrike'; by: number; target: number; cell: number; intercepted: boolean }
   | { type: 'sanctionImposed'; from: number; to: number }
   | { type: 'armsSent'; from: number; to: number }
   | { type: 'intervention'; country: number; with: number; against: number }
