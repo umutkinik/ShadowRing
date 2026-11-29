@@ -211,7 +211,6 @@ function TensionGauge() {
       className="hud-well group relative flex items-center gap-2 px-2 py-1"
       data-testid="tension"
       data-level={lvl}
-      title={t('tension.hint')}
     >
       <span style={{ color: tone }}>
         <Icon name="hazard-sign" className="h-5 w-5" />
@@ -225,7 +224,7 @@ function TensionGauge() {
       <div className="relative h-7 w-1.5 bg-ink-800">
         <div className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${Math.min(100, tension)}%`, background: tone }} />
       </div>
-      <div className="hud-panel invisible absolute end-0 top-full z-30 mt-1 w-72 p-2 text-[calc(0.74rem*var(--text-scale,1))] leading-snug text-olive-400 group-hover:visible">
+      <div className="hud-panel invisible absolute start-0 top-full z-30 mt-1 w-[min(calc(20rem*var(--panel-scale,1)),80vw)] p-2.5 text-[calc(0.78rem*var(--text-scale,1))] leading-snug font-normal whitespace-normal text-khaki group-hover:visible">
         {t('tension.hint')}
       </div>
     </div>
