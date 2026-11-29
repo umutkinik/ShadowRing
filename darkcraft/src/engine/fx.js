@@ -8,7 +8,10 @@ uniform float uScale;
 void main() {
   vColor = pcolor;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = size * uScale / max(0.1, -mv.z);
+  float z = -mv.z;
+  // kameranın dibindeki parçacık ekranı kaplamasın: yakında sönümle, boyutu sınırla
+  vColor.a *= smoothstep(0.35, 1.3, z);
+  gl_PointSize = min(size * uScale / max(0.1, z), 220.0);
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */`

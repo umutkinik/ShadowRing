@@ -45,7 +45,8 @@ export class Player {
     this.spawnPoint();
   }
   spawnPoint() {
-    const P = this.world.path, s = P.sample(P.length - 6, {});
+    // ordunun arkasında, kale kapısının önünde doğ (birliklerin içinde değil)
+    const P = this.world.path, s = P.sample(P.length - 2.2, {});
     this.pos.set(s.x, 0, s.z);
     this.yaw = Math.atan2(-s.dx, -s.dz) + Math.PI; // düşmanlara (yolun başına) bak
     this.pitch = -0.12;

@@ -694,6 +694,7 @@ async function boot() {
     }
     world.render();
   })();
+
   window.__rr = { jump: i => { newRun(); run.fight = i; startFight(); }, quickSpin: () => { if (phase === 'spin') { cells = Array.from({ length: 9 }, drawRune); spinning = false; } }, world, battle, fx, get run() { return run; }, get phase() { return phase; }, spin, summon, startRun, continueRun, setSpeed };
 }
 boot().catch(err => { console.error(err); $('#load-text').textContent = 'Error: ' + err.message; });

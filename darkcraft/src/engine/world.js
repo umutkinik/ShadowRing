@@ -181,6 +181,21 @@ function grassBladeGeometry() {
   return g;
 }
 
+// Bloom'dan önce: NaN/sonsuz pikselleri sıfırla, aşırı parlakları kırp.
+// (Yakın çekimde tek bir bozuk piksel bloom bulanıklığıyla ekranın büyük kısmını siyaha boyuyordu.)
+const SanitizeShader = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      bool bad = !(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b) || !(c.a == c.a) || any(greaterThan(abs(c), vec4(65000.0)));
+      c = bad ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(clamp(c.rgb, 0.0, 24.0), c.a);
+      gl_FragColor = c;
+    }`,
+};
+
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, uVignette: { value: 1.25 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uSat: { value: 0.78 }, uTime: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -242,6 +257,12 @@ export class World {
     this.sky = new Sky();
     this.sky.scale.setScalar(800);
     this.sky.material.fog = false;
+    // Güneş diski varsayılan olarak ~60.000 kat parlak: birinci şahısta ufka bakınca yarım-float
+    // görüntü tamponu taşıyor (sonsuz → NaN) ve bloom ekranı siyah bloklarla kaplıyordu.
+    // Gökyüzünün geri kalanı da bloom eşiğinin çok üstünde: kıs ve üst sınır koy (gotik, kasvetli gök).
+    this.sky.material.fragmentShader = this.sky.material.fragmentShader
+      .replace('( 760.0 * sundisc )', '( 5.0 * sundisc )')
+      .replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( min( texColor * 0.38, vec3( 1.4 ) ), 1.0 );');
     this.scene.add(this.sky);
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
@@ -282,6 +303,7 @@ export class World {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.msaa });
     const comp = this.composer = new EffectComposer(this.renderer, rt);
     comp.addPass(new RenderPass(this.scene, this.camera));
+    comp.addPass(new ShaderPass(SanitizeShader));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.55, 1.9);
     comp.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
@@ -685,7 +707,8 @@ export class World {
           if (uMode == 0) { p.x += sin(t * 0.4) * 0.8; p.y = 0.3 + mod(p.y + sin(t * 0.3) * 0.6, 5.0); p.z += cos(t * 0.33) * 0.8; vA = 0.35 + 0.65 * abs(sin(t * 1.3)); }
           else if (uMode == 1) { p.y = mod(p.y - uTime * (0.7 + fract(phase) * 0.6), 9.0); p.x += sin(t * 0.8) * 0.5 + uTime * 0.2; p.x = mod(p.x + 24.0, 48.0) - 24.0; vA = 0.8; }
           else { p.y = mod(p.y + uTime * (0.5 + fract(phase) * 1.2), 9.0); p.x += sin(t * 1.1 + p.y) * 0.5; p.z += cos(t * 0.9 + p.y) * 0.4; vA = (1.0 - p.y / 9.0) * (0.6 + 0.4 * sin(t * 5.0)); }
-          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = uSize * uScale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); float z = -mv.z; vA *= smoothstep(0.5, 2.0, z);
+          gl_PointSize = min(uSize * uScale / max(0.1, z), 64.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */`uniform vec3 uColor; uniform int uMode; varying float vA;
         void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.2, r) * vA; if (a < 0.01) discard;
           gl_FragColor = vec4(uColor * (uMode == 1 ? 1.0 : 2.2), a); }`,

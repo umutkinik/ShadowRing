@@ -54,8 +54,8 @@ class Bar {
     this.bg.visible = this.fill.visible = false;
     group.add(this.bg, this.fill);
   }
-  update(pos, y, k, right) {
-    const show = k < 0.999 && k > 0;
+  update(pos, y, k, right, allow = true) {
+    const show = allow && k < 0.999 && k > 0;
     this.bg.visible = this.fill.visible = show;
     if (!show) return;
     this.bg.position.set(pos.x, y, pos.z);
@@ -521,8 +521,11 @@ export class Battle {
   }
 
   frame() {
-    const right = V.setFromMatrixColumn(this.world.camera.matrixWorld, 0);
-    for (const e of this.enemies) e.bar.update(e.pos, e.pos.y + e.height + (e.def.flying ? 0.5 : 0.3), e.hp / e.maxHp, right);
-    for (const h of this.heroes) h.bar.update(h.pos, h.pos.y + h.height + 0.25, h.alive ? h.hp / h.maxHp : 0, right);
+    const cam = this.world.camera, right = V.setFromMatrixColumn(cam.matrixWorld, 0), fps = this.world.fps;
+    // Birinci şahısta can çubukları kameranın dibine gelince ekranı kaplamasın:
+    // yakındakileri gizle, kendi birliklerimizinkini hiç gösterme.
+    const far = p => !fps || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) > 3.5;
+    for (const e of this.enemies) e.bar.update(e.pos, e.pos.y + e.height + (e.def.flying ? 0.5 : 0.3), e.hp / e.maxHp, right, far(e.pos));
+    for (const h of this.heroes) h.bar.update(h.pos, h.pos.y + h.height + 0.25, h.alive ? h.hp / h.maxHp : 0, right, !fps);
   }
 }
