@@ -68,10 +68,18 @@ pub fn init(st: &mut GameState, data: &GameData, country: u16) {
         nav.neighbors[country as usize]
             .iter()
             .copied()
-            .filter(|&b| !st.countries[b as usize].capitulated && st.relations[country as usize * n + b as usize] <= -50)
+            .filter(|&b| {
+                !st.countries[b as usize].capitulated
+                    && st.relations[country as usize * n + b as usize] <= -50
+            })
             .min_by(|&a, &b| {
-                let (ra, rb) = (st.relations[country as usize * n + a as usize], st.relations[country as usize * n + b as usize]);
-                ra.cmp(&rb).then(crate::ai::power(st, b).total_cmp(&crate::ai::power(st, a))).then(a.cmp(&b))
+                let (ra, rb) = (
+                    st.relations[country as usize * n + a as usize],
+                    st.relations[country as usize * n + b as usize],
+                );
+                ra.cmp(&rb)
+                    .then(crate::ai::power(st, b).total_cmp(&crate::ai::power(st, a)))
+                    .then(a.cmp(&b))
             })
     });
     let o = PlayerObjectives {
@@ -93,43 +101,93 @@ fn factory_goal(o: &PlayerObjectives) -> f64 {
 
 fn items(st: &GameState, o: &PlayerObjectives) -> Vec<ObjectiveView> {
     let c = &st.countries[o.country as usize];
-    let ratio = |cur: f64, start: f64, goal: f64| (((cur - start) / (goal - start).max(1e-9)) as f32).clamp(0.0, 1.0);
-    let pacts = st.diplomacy.pacts.iter().filter(|p| p.a == o.country || p.b == o.country).count() as f64;
+    let ratio = |cur: f64, start: f64, goal: f64| {
+        (((cur - start) / (goal - start).max(1e-9)) as f32).clamp(0.0, 1.0)
+    };
+    let pacts = st
+        .diplomacy
+        .pacts
+        .iter()
+        .filter(|p| p.a == o.country || p.b == o.country)
+        .count() as f64;
     let army_goal = (o.units0 as f64 * ARMY_GROWTH_GOAL).ceil();
     let units = unit_count(st, o.country) as f64;
     let mut v = vec![
-        ("economy", ratio(c.gdp, o.gdp0, o.gdp0 * GDP_GROWTH_GOAL), c.gdp, o.gdp0 * GDP_GROWTH_GOAL, None),
-        ("industry", ratio(factories(st, o.country), o.factories0, factory_goal(o)), factories(st, o.country), factory_goal(o), None),
-        ("army", ratio(units, o.units0 as f64, army_goal), units, army_goal, None),
-        ("diplomacy", (pacts / PACTS_GOAL).min(1.0) as f32, pacts, PACTS_GOAL, None),
+        (
+            "economy",
+            ratio(c.gdp, o.gdp0, o.gdp0 * GDP_GROWTH_GOAL),
+            c.gdp,
+            o.gdp0 * GDP_GROWTH_GOAL,
+            None,
+        ),
+        (
+            "industry",
+            ratio(factories(st, o.country), o.factories0, factory_goal(o)),
+            factories(st, o.country),
+            factory_goal(o),
+            None,
+        ),
+        (
+            "army",
+            ratio(units, o.units0 as f64, army_goal),
+            units,
+            army_goal,
+            None,
+        ),
+        (
+            "diplomacy",
+            (pacts / PACTS_GOAL).min(1.0) as f32,
+            pacts,
+            PACTS_GOAL,
+            None,
+        ),
     ];
     match o.rival {
         Some(r) => {
             // İlerleme: rakibin işgal altındaki toprak oranı (teslimiyet eşiği %75)
             let dead = st.countries[r as usize].capitulated;
-            v.push(("rival", if dead { 1.0 } else { 0.0 }, dead as u8 as f64, 1.0, Some(r)));
+            v.push((
+                "rival",
+                if dead { 1.0 } else { 0.0 },
+                dead as u8 as f64,
+                1.0,
+                Some(r),
+            ));
         }
-        None => v.push(("stability", (c.stability / STABILITY_GOAL).min(1.0) as f32, c.stability, STABILITY_GOAL, None)),
+        None => v.push((
+            "stability",
+            (c.stability / STABILITY_GOAL).min(1.0) as f32,
+            c.stability,
+            STABILITY_GOAL,
+            None,
+        )),
     }
     v.into_iter()
         .enumerate()
-        .map(|(i, (kind, progress, current, goal, target))| ObjectiveView {
-            kind: kind.into(),
-            // Tamamlanan hedef geri alınmaz (ör. ordu sonradan erise bile).
-            progress: if o.done[i] { 1.0 } else { progress },
-            done: o.done[i],
-            current,
-            goal,
-            target,
-        })
+        .map(
+            |(i, (kind, progress, current, goal, target))| ObjectiveView {
+                kind: kind.into(),
+                // Tamamlanan hedef geri alınmaz (ör. ordu sonradan erise bile).
+                progress: if o.done[i] { 1.0 } else { progress },
+                done: o.done[i],
+                current,
+                goal,
+                target,
+            },
+        )
         .collect()
 }
 
 pub fn view(st: &GameState, country: u16) -> Option<ObjectivesView> {
     let o = st.objectives.iter().find(|o| o.country == country)?;
     let items = items(st, o);
-    let score = (items.iter().map(|i| i.progress).sum::<f32>() / items.len() as f32 * 100.0).round() as u32;
-    Some(ObjectivesView { items, score, victory: o.victory })
+    let score =
+        (items.iter().map(|i| i.progress).sum::<f32>() / items.len() as f32 * 100.0).round() as u32;
+    Some(ObjectivesView {
+        items,
+        score,
+        victory: o.victory,
+    })
 }
 
 /// Günlük: tamamlanan hedefleri işaretle, hepsi bitince zafer.
@@ -144,7 +202,9 @@ pub fn daily(st: &mut GameState, events: &mut Vec<GameEvent>) {
         let newly: Vec<(usize, String)> = items(st, o)
             .into_iter()
             .enumerate()
-            .filter(|(i, it)| !o.done[*i] && it.progress >= 1.0 && (it.kind != "stability" || year_passed))
+            .filter(|(i, it)| {
+                !o.done[*i] && it.progress >= 1.0 && (it.kind != "stability" || year_passed)
+            })
             .map(|(i, it)| (i, it.kind))
             .collect();
         let country = o.country;

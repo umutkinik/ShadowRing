@@ -685,5 +685,9 @@ export const en = {
   'evt.spyScandal.0.fx': "Stability +2%, relations with {b} −15.",
   'evt.spyScandal.1': "Keep it quiet as leverage",
   'evt.spyScandal.1.fx': "Influence +10.",
+  'units.resupply': "Resupply",
+  'units.resupplyHint': "Pull back to the nearest well-supplied area",
+  'order.fail.alreadySupplied': "Those units are already well supplied (or no supplied area is reachable).",
+  'mode.act.resupplyLow': "Send them to resupply",
 } as const;
 

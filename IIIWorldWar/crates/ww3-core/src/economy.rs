@@ -9,8 +9,8 @@
 //!   ihraç edilir, eksik kısım ithal edilir. Dünya fiyatları küresel arz/talebe göre kayar.
 //! - Askeri fabrikalar her gün üretim puanı üretir; puanlar doktrin ağırlıklarına göre teçhizata dönüşür.
 
-use crate::data::{CountryInput, MilitaryInput};
 use crate::country::CountryMeta;
+use crate::data::{CountryInput, MilitaryInput};
 use crate::state::*;
 
 const DAYS: f64 = 365.0;
@@ -42,16 +42,28 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
     let tiny = population < 200_000.0;
 
     // Tek yıllık uç değerler (petrol patlaması, kriz) uzun vadeli taban büyümeye yumuşatılır.
-    let growth = opt_pct(e.gdp_growth_pct).unwrap_or(0.025).clamp(-0.04, 0.08);
+    let growth = opt_pct(e.gdp_growth_pct)
+        .unwrap_or(0.025)
+        .clamp(-0.04, 0.08);
     let inflation = opt_pct(e.inflation_pct).unwrap_or(0.03).clamp(-0.02, 1.5);
-    let tax_rate = opt_pct(e.tax_revenue_pct_gdp).unwrap_or(0.15).clamp(0.05, 0.45);
+    let tax_rate = opt_pct(e.tax_revenue_pct_gdp)
+        .unwrap_or(0.15)
+        .clamp(0.05, 0.45);
     let debt = opt_pct(e.debt_pct_gdp).unwrap_or(0.5).clamp(0.0, 3.0) * gdp;
     let mil_default = if tiny { 0.0 } else { 0.012 };
-    let military_budget = opt_pct(e.military_spending_pct_gdp).unwrap_or(mil_default).clamp(0.0, 0.25);
-    let personnel = e.military_personnel.unwrap_or(if tiny { 0.0 } else { population * 0.003 });
+    let military_budget = opt_pct(e.military_spending_pct_gdp)
+        .unwrap_or(mil_default)
+        .clamp(0.0, 0.25);
+    let personnel = e
+        .military_personnel
+        .unwrap_or(if tiny { 0.0 } else { population * 0.003 });
     let industry = opt_pct(e.industry_pct_gdp).unwrap_or(0.25).clamp(0.02, 0.8);
-    let manufacturing = opt_pct(e.manufacturing_pct_gdp).unwrap_or(0.12).clamp(0.0, 0.6);
-    let agriculture = opt_pct(e.agriculture_pct_gdp).unwrap_or(0.08).clamp(0.0, 0.7);
+    let manufacturing = opt_pct(e.manufacturing_pct_gdp)
+        .unwrap_or(0.12)
+        .clamp(0.0, 0.6);
+    let agriculture = opt_pct(e.agriculture_pct_gdp)
+        .unwrap_or(0.08)
+        .clamp(0.0, 0.7);
 
     // --- Kaynak üretimi (gün başına) ---
     let r = &input.resources;
@@ -59,19 +71,25 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
         // Petrol rantı ≈ üretim × (fiyat − maliyet); ortalama marj ~$35/varil
         opt_pct(e.oil_rents_pct_gdp).unwrap_or(0.0) * gdp / DAYS / 35.0 / 1000.0
     });
-    let gas = r.gas_bcm_year.map(|b| b * 1000.0 / DAYS).unwrap_or_else(|| {
-        // ~$150 / bin m³ marj → bin m³/yıl → mcm/gün
-        opt_pct(e.gas_rents_pct_gdp).unwrap_or(0.0) * gdp / 150.0 / 1000.0 / DAYS
-    });
+    let gas = r
+        .gas_bcm_year
+        .map(|b| b * 1000.0 / DAYS)
+        .unwrap_or_else(|| {
+            // ~$150 / bin m³ marj → bin m³/yıl → mcm/gün
+            opt_pct(e.gas_rents_pct_gdp).unwrap_or(0.0) * gdp / 150.0 / 1000.0 / DAYS
+        });
     let rare = r.rare_earth_t_year.unwrap_or(0.0) / DAYS;
     let steel = r
         .steel_mt_year
         .map(|m| m * 1000.0 / DAYS)
         .unwrap_or(gdp * manufacturing / 1e9 * 0.03 * 1000.0 / DAYS);
-    let food = r.food_mt_year.map(|m| m * 1000.0 / DAYS).unwrap_or_else(|| match e.arable_land_ha {
-        Some(ha) => ha * 3.0 / 1000.0 / DAYS, // ~3 t/ha tahıl eşdeğeri
-        None => gdp * agriculture / 1e9 * 400.0 / DAYS,
-    });
+    let food = r
+        .food_mt_year
+        .map(|m| m * 1000.0 / DAYS)
+        .unwrap_or_else(|| match e.arable_land_ha {
+            Some(ha) => ha * 3.0 / 1000.0 / DAYS, // ~3 t/ha tahıl eşdeğeri
+            None => gdp * agriculture / 1e9 * 400.0 / DAYS,
+        });
     let production = [oil, gas, rare, steel, food];
 
     // --- Tüketim (kalibrasyon öncesi; dünya toplamı sonra üretime eşitlenir) ---
@@ -85,10 +103,22 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
     ];
 
     let mil_spend_bn = gdp * military_budget / 1e9;
-    let equipment = derive_equipment(&input.military, mil_spend_bn, personnel / 1000.0, meta.coastal);
+    let equipment = derive_equipment(
+        &input.military,
+        mil_spend_bn,
+        personnel / 1000.0,
+        meta.coastal,
+    );
     let nuclear = equipment.nuclear_warheads > 0.0;
-    let cyber = input.military.cyber.unwrap_or(((gdp / population) / 2000.0 + mil_spend_bn).clamp(3.0, 60.0));
-    let civ_factories = if gdp > 1e9 { (gdp * industry / 1e9 / 20.0).round().max(1.0) } else { 0.0 };
+    let cyber = input
+        .military
+        .cyber
+        .unwrap_or(((gdp / population) / 2000.0 + mil_spend_bn).clamp(3.0, 60.0));
+    let civ_factories = if gdp > 1e9 {
+        (gdp * industry / 1e9 / 20.0).round().max(1.0)
+    } else {
+        0.0
+    };
     let mil_factories = (mil_spend_bn * 0.25).round();
 
     // Sosyal harcama: başlangıçta bütçe hafif açık verecek şekilde kalibre edilir.
@@ -100,7 +130,9 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
         iso3: meta.iso3.clone(),
         gdp,
         population,
-        population_growth: opt_pct(e.population_growth_pct).unwrap_or(0.008).clamp(-0.03, 0.05),
+        population_growth: opt_pct(e.population_growth_pct)
+            .unwrap_or(0.008)
+            .clamp(-0.03, 0.05),
         growth,
         inflation,
         tax_rate,
@@ -137,7 +169,9 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
         focus: ProductionFocus::default(),
         // Başlangıç teknolojisi: kişi başı gelire göre 0–2; nükleer güçlerde füze savunması +1
         tech: {
-            let base = ((gdp / population.max(1.0)) / 20_000.0).floor().clamp(0.0, 2.0) as u8;
+            let base = ((gdp / population.max(1.0)) / 20_000.0)
+                .floor()
+                .clamp(0.0, 2.0) as u8;
             let mut t = [base; 5];
             if nuclear {
                 t[crate::research::DEFENSE] += 1;
@@ -148,7 +182,12 @@ pub fn derive_country(meta: &CountryMeta, input: &CountryInput) -> CountryState 
     }
 }
 
-fn derive_equipment(m: &MilitaryInput, spend_bn: f64, personnel_k: f64, coastal: bool) -> Equipment {
+fn derive_equipment(
+    m: &MilitaryInput,
+    spend_bn: f64,
+    personnel_k: f64,
+    coastal: bool,
+) -> Equipment {
     let naval = if coastal { 1.0 } else { 0.0 };
     let d = |v: Option<f64>, f: f64| v.unwrap_or(f.round().max(0.0));
     Equipment {
@@ -162,7 +201,14 @@ fn derive_equipment(m: &MilitaryInput, spend_bn: f64, personnel_k: f64, coastal:
         carriers: d(m.carriers, 0.0),
         destroyers: d(m.destroyers, 0.0),
         frigates: d(m.frigates, spend_bn * 0.25 * naval),
-        submarines: d(m.submarines, if spend_bn > 5.0 { spend_bn * 0.15 * naval } else { 0.0 }),
+        submarines: d(
+            m.submarines,
+            if spend_bn > 5.0 {
+                spend_bn * 0.15 * naval
+            } else {
+                0.0
+            },
+        ),
         ballistic_missiles: d(m.ballistic_missiles, 0.0),
         hypersonic: d(m.hypersonic, 0.0),
         nuclear_warheads: d(m.nuclear_warheads, 0.0),
@@ -178,7 +224,11 @@ pub fn calibrate(countries: &mut [CountryState]) {
         for c in countries.iter_mut() {
             c.consumption[r] *= k;
             // Net ihracatçılar dolu depoyla başlar (ilk günden ihraç eder), diğerleri 60 günlük stokla.
-            let days = if c.production[r] > c.consumption[r] * 1.02 { STOCK_CAP_DAYS } else { STOCK_START_DAYS };
+            let days = if c.production[r] > c.consumption[r] * 1.02 {
+                STOCK_CAP_DAYS
+            } else {
+                STOCK_START_DAYS
+            };
             c.stockpile[r] = c.consumption[r] * days;
         }
     }
@@ -192,7 +242,8 @@ pub fn calibrate(countries: &mut [CountryState]) {
             * DAYS
             / c.gdp.max(1.0);
         let interest = c.debt * INTEREST_RATE / c.gdp.max(1.0);
-        c.social_rate = (c.tax_rate - c.military_budget - interest + trade - TARGET_SURPLUS).clamp(0.02, 0.5);
+        c.social_rate =
+            (c.tax_rate - c.military_budget - interest + trade - TARGET_SURPLUS).clamp(0.02, 0.5);
     }
 }
 
@@ -205,14 +256,22 @@ pub fn military_output(c: &CountryState) -> Equipment {
         c.military_budget * 50.0
     };
     let factories = c.mil_factories + c.civ_factories * c.mobilization.civ_conversion();
-    let pts = factories * MIL_POINTS_PER_FACTORY * budget_ratio * c.mobilization.output() * crate::research::output_mult(c);
+    let pts = factories
+        * MIL_POINTS_PER_FACTORY
+        * budget_ratio
+        * c.mobilization.output()
+        * crate::research::output_mult(c);
     if pts <= 0.0 {
         return out;
     }
     let eq = &c.equipment;
     let [w_land, w_air, w_naval, w_strat] = c.focus.weights();
     let naval = if c.coastal { w_naval } else { 0.0 };
-    let strategic = if eq.ballistic_missiles > 0.0 { w_strat } else { 0.0 };
+    let strategic = if eq.ballistic_missiles > 0.0 {
+        w_strat
+    } else {
+        0.0
+    };
     let total = w_land + w_air + naval + strategic;
     let land = pts * w_land / total;
     let air = pts * w_air / total;
@@ -308,7 +367,11 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
     // Aynı indeksle birden çok dizi (üretim, tüketim, stok, fiyat, ticaret) güncellenir.
     #[allow(clippy::needless_range_loop)]
     for r in 0..RESOURCE_COUNT {
-        let scale = if r == Resource::Food as usize { pop_scale } else { econ_scale };
+        let scale = if r == Resource::Food as usize {
+            pop_scale
+        } else {
+            econ_scale
+        };
         let cons = c.consumption[r] * scale;
         // Arz esnekliği: dünya fiyatı tabanın üzerindeyse üreticiler kapasiteyi yavaşça artırır.
         if c.production[r] > 0.0 {
@@ -326,7 +389,10 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
             c.stockpile[r] = cap;
         } else if c.stockpile[r] < cons * RESERVE_DAYS {
             // Rezervi korumak için ithalat: açığı kapat + rezervi günde en çok bir günlük tüketim kadar doldur.
-            let x = (cons * RESERVE_DAYS - c.stockpile[r]).min(cons.max(0.0)).max(-c.stockpile[r]).max(0.0);
+            let x = (cons * RESERVE_DAYS - c.stockpile[r])
+                .min(cons.max(0.0))
+                .max(-c.stockpile[r])
+                .max(0.0);
             trade.imports[r] = x;
             b.imports += x * price[r] * TRADE_STATE_SHARE;
             c.stockpile[r] += x;
@@ -358,11 +424,14 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
     // Enflasyon: hedefe yakınsar; açık ve aşırı borç yukarı iter
     let deficit_ratio = (-balance * DAYS / c.gdp).max(0.0);
     let debt_ratio = c.debt / c.gdp;
-    let equilibrium = c.base.inflation_target + deficit_ratio * 0.6 + (debt_ratio - 1.2).max(0.0) * 0.05;
+    let equilibrium =
+        c.base.inflation_target + deficit_ratio * 0.6 + (debt_ratio - 1.2).max(0.0) * 0.05;
     c.inflation += (equilibrium - c.inflation) / 180.0;
 
     // İstikrar
-    let target = 0.75 - (c.tax_rate - c.base.tax_rate) * 1.5 - (c.inflation - 0.08).max(0.0) * 0.8
+    let target = 0.75
+        - (c.tax_rate - c.base.tax_rate) * 1.5
+        - (c.inflation - 0.08).max(0.0) * 0.8
         - c.war_weariness * 0.6
         - c.mobilization.stability_cost()
         + if c.growth > 0.0 { 0.02 } else { -0.05 };
@@ -375,7 +444,9 @@ pub fn daily_update(c: &mut CountryState, price: &ResArr, at_war: bool) -> Trade
         0.0
     };
     // Yüksek enflasyon büyümeyi düşürür ama sınırlı (gerçekte %30+ enflasyonla büyüyen ekonomiler var).
-    c.growth = c.base.growth - ((c.inflation - 0.06).max(0.0) * 0.08).min(0.04) - (0.6 - c.stability).max(0.0) * 0.05
+    c.growth = c.base.growth
+        - ((c.inflation - 0.06).max(0.0) * 0.08).min(0.04)
+        - (0.6 - c.stability).max(0.0) * 0.05
         - c.war_weariness * 0.05
         - c.mobilization.growth_cost()
         + crate::research::growth_bonus(c)
@@ -412,7 +483,12 @@ mod tests {
 
     fn states() -> Vec<CountryState> {
         let d = sample();
-        let mut s: Vec<_> = d.meta.iter().zip(&d.inputs).map(|(m, i)| derive_country(m, i)).collect();
+        let mut s: Vec<_> = d
+            .meta
+            .iter()
+            .zip(&d.inputs)
+            .map(|(m, i)| derive_country(m, i))
+            .collect();
         calibrate(&mut s);
         s
     }
@@ -443,15 +519,26 @@ mod tests {
     #[test]
     fn a_year_stays_sane() {
         let mut s = states();
-        let mut market = Market { price: Resource::ALL.map(|r| r.base_price()), ..Default::default() };
+        let mut market = Market {
+            price: Resource::ALL.map(|r| r.base_price()),
+            ..Default::default()
+        };
         for _ in 0..365 {
-            let trades: Vec<_> = s.iter_mut().map(|c| daily_update(c, &market.price, false)).collect();
+            let trades: Vec<_> = s
+                .iter_mut()
+                .map(|c| daily_update(c, &market.price, false))
+                .collect();
             update_market(&mut market, &trades);
         }
         for c in &s {
             assert!(c.gdp.is_finite() && c.gdp > 0.0);
             assert!((0.0..=1.0).contains(&c.stability));
-            assert!(c.inflation.is_finite() && c.inflation < 1.0, "{}: {}", c.iso3, c.inflation);
+            assert!(
+                c.inflation.is_finite() && c.inflation < 1.0,
+                "{}: {}",
+                c.iso3,
+                c.inflation
+            );
             let g = c.gdp / c.base.gdp;
             assert!((0.85..1.2).contains(&g), "{} GSYİH oranı {g}", c.iso3);
         }
@@ -468,7 +555,10 @@ mod tests {
         let mut s = states();
         let price = Resource::ALL.map(|r| r.base_price());
         let before = s[0].civ_factories;
-        s[0].construction.push(Construction { kind: FactoryKind::Civilian, days_left: 3 });
+        s[0].construction.push(Construction {
+            kind: FactoryKind::Civilian,
+            days_left: 3,
+        });
         for _ in 0..3 {
             daily_update(&mut s[0], &price, false);
         }

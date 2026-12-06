@@ -684,4 +684,8 @@ export const ru: Messages = {
   'evt.spyScandal.0.fx': "Стабильность +2%, отношения с {b} −15.",
   'evt.spyScandal.1': "Замять и использовать как рычаг",
   'evt.spyScandal.1.fx': "Влияние +10.",
+  'units.resupply': "На снабжение",
+  'units.resupplyHint': "Отвести в ближайший район с хорошим снабжением",
+  'order.fail.alreadySupplied': "Эти части уже хорошо снабжаются (или нет достижимого района снабжения).",
+  'mode.act.resupplyLow': "Отправить на снабжение",
 };

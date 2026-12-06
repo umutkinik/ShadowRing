@@ -23,7 +23,12 @@ pub fn level(tension: f32) -> u8 {
 }
 
 fn world_gdp(st: &GameState) -> f64 {
-    st.countries.iter().filter(|c| !c.capitulated).map(|c| c.gdp).sum::<f64>().max(1.0)
+    st.countries
+        .iter()
+        .filter(|c| !c.capitulated)
+        .map(|c| c.gdp)
+        .sum::<f64>()
+        .max(1.0)
 }
 
 fn rel(st: &GameState, a: u16, b: u16) -> i32 {
@@ -52,11 +57,23 @@ pub fn raise(st: &mut GameState, amount: f32, events: &mut Vec<GameEvent>) {
 pub fn war_impact(st: &GameState, attacker: u16, defenders: &[u16]) -> f32 {
     // Ekonomik pay ile askeri güç payının ortalaması: küçük ekonomili büyük ordular da dünyayı sarsar.
     let w = world_gdp(st);
-    let gdp: f64 =
-        (st.countries[attacker as usize].gdp + defenders.iter().map(|&d| st.countries[d as usize].gdp).sum::<f64>()) / w;
-    let total_power: f64 = st.countries.iter().map(|c| c.equipment.power()).sum::<f64>().max(1.0);
+    let gdp: f64 = (st.countries[attacker as usize].gdp
+        + defenders
+            .iter()
+            .map(|&d| st.countries[d as usize].gdp)
+            .sum::<f64>())
+        / w;
+    let total_power: f64 = st
+        .countries
+        .iter()
+        .map(|c| c.equipment.power())
+        .sum::<f64>()
+        .max(1.0);
     let power: f64 = (st.countries[attacker as usize].equipment.power()
-        + defenders.iter().map(|&d| st.countries[d as usize].equipment.power()).sum::<f64>())
+        + defenders
+            .iter()
+            .map(|&d| st.countries[d as usize].equipment.power())
+            .sum::<f64>())
         / total_power;
     (6.0 + 90.0 * ((gdp + power) / 2.0) as f32).min(35.0)
 }
@@ -76,7 +93,12 @@ pub fn pressure(st: &GameState, c: u16) -> f64 {
         .min(0.6)
 }
 
-pub fn impose_sanction(st: &mut GameState, from: u16, to: u16, events: &mut Vec<GameEvent>) -> bool {
+pub fn impose_sanction(
+    st: &mut GameState,
+    from: u16,
+    to: u16,
+    events: &mut Vec<GameEvent>,
+) -> bool {
     if from == to || has_sanction(st, from, to) {
         return false;
     }
@@ -106,7 +128,13 @@ pub fn send_arms(st: &mut GameState, from: u16, to: u16, events: &mut Vec<GameEv
     let (f, t) = (from as usize, to as usize);
     let give = |v: f64| (v * ARMS_SHARE).floor();
     let e = st.countries[f].equipment.clone();
-    let (tanks, afv, art, fig, dr) = (give(e.tanks), give(e.afv), give(e.artillery), give(e.fighters), give(e.drones));
+    let (tanks, afv, art, fig, dr) = (
+        give(e.tanks),
+        give(e.afv),
+        give(e.artillery),
+        give(e.fighters),
+        give(e.drones),
+    );
     if tanks + afv + art + fig + dr < 1.0 {
         return false;
     }
@@ -128,7 +156,9 @@ pub fn send_arms(st: &mut GameState, from: u16, to: u16, events: &mut Vec<GameEv
     }
     add_rel(st, from, to, 8);
     // Alıcının düşmanları bunu unutmaz
-    let enemies: Vec<u16> = (0..st.countries.len() as u16).filter(|&c| st.wars.iter().any(|w| w.opposed(to, c))).collect();
+    let enemies: Vec<u16> = (0..st.countries.len() as u16)
+        .filter(|&c| st.wars.iter().any(|w| w.opposed(to, c)))
+        .collect();
     for c in enemies {
         if c != from {
             add_rel(st, from, c, -10);
@@ -161,7 +191,12 @@ fn sympathy(st: &GameState, m: u16, attacker: u16, defender: u16) -> i32 {
 
 /// Günlük tırmanma: gerilim birikimi/sönümü ve yapay zekâ büyük güçlerinin tepkileri.
 /// Döner: savaş kompozisyonu değişti mi (savaş matrisi yeniden kurulmalı).
-pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut Vec<GameEvent>) -> bool {
+pub fn daily(
+    st: &mut GameState,
+    data: &GameData,
+    humans: &[u16],
+    events: &mut Vec<GameEvent>,
+) -> bool {
     let n = data.len();
     // Süren savaşlar gerilimi besler, barış söndürür
     let w = world_gdp(st);
@@ -169,8 +204,13 @@ pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut V
         .wars
         .iter()
         .map(|war| {
-            let share: f64 =
-                war.attackers.iter().chain(&war.defenders).map(|&c| st.countries[c as usize].gdp).sum::<f64>() / w;
+            let share: f64 = war
+                .attackers
+                .iter()
+                .chain(&war.defenders)
+                .map(|&c| st.countries[c as usize].gdp)
+                .sum::<f64>()
+                / w;
             0.02 + 0.5 * share as f32
         })
         .sum();
@@ -191,7 +231,12 @@ pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut V
 
     let lvl = level(st.tension);
     let mut changed = false;
-    let wars: Vec<(usize, u16, u16)> = st.wars.iter().enumerate().map(|(i, w)| (i, w.attackers[0], w.defenders[0])).collect();
+    let wars: Vec<(usize, u16, u16)> = st
+        .wars
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (i, w.attackers[0], w.defenders[0]))
+        .collect();
     for (wi, a, d) in wars {
         for &(power, m) in &majors {
             if st.wars[wi].involves(m) {
@@ -211,7 +256,8 @@ pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut V
                 send_arms(st, m, friend, events);
             }
             // 3) Doğrudan müdahale (kriz ve üstü): kararlı, yeterince güçlü ve şans yaver giderse
-            let chance = 0.004 * (1 + lvl as i32 - 2).max(0) as f64 * if s.abs() >= 100 { 2.0 } else { 1.0 };
+            let chance =
+                0.004 * (1 + lvl as i32 - 2).max(0) as f64 * if s.abs() >= 100 { 2.0 } else { 1.0 };
             if lvl >= 2 && power > ai::power(st, foe) * 0.4 && st.next_random() < chance {
                 join(st, data, wi, m, s > 0, events);
                 changed = true;
@@ -219,7 +265,8 @@ pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut V
         }
         // 4) Dünya savaşı düzeyi: askeri bloklar zincirleme katılır
         if lvl >= 3 {
-            let sides: [Vec<u16>; 2] = [st.wars[wi].attackers.clone(), st.wars[wi].defenders.clone()];
+            let sides: [Vec<u16>; 2] =
+                [st.wars[wi].attackers.clone(), st.wars[wi].defenders.clone()];
             for (side_is_def, members) in [(false, &sides[0]), (true, &sides[1])] {
                 for &member in members {
                     for &b in &data.country_blocs[member as usize] {
@@ -258,14 +305,26 @@ pub fn daily(st: &mut GameState, data: &GameData, humans: &[u16], events: &mut V
         }
     }
     let dead: Vec<bool> = st.countries.iter().map(|c| c.capitulated).collect();
-    st.sanctions.retain(|&(f, t)| !dead[f as usize] && !dead[t as usize]);
+    st.sanctions
+        .retain(|&(f, t)| !dead[f as usize] && !dead[t as usize]);
     changed
 }
 
 /// `m` ülkesi `wi` savaşına katılır (savunan ya da saldıran tarafta).
-pub fn join(st: &mut GameState, data: &GameData, wi: usize, m: u16, with_defenders: bool, events: &mut Vec<GameEvent>) {
+pub fn join(
+    st: &mut GameState,
+    data: &GameData,
+    wi: usize,
+    m: u16,
+    with_defenders: bool,
+    events: &mut Vec<GameEvent>,
+) {
     let n = data.len();
-    let foes: Vec<u16> = if with_defenders { st.wars[wi].attackers.clone() } else { st.wars[wi].defenders.clone() };
+    let foes: Vec<u16> = if with_defenders {
+        st.wars[wi].attackers.clone()
+    } else {
+        st.wars[wi].defenders.clone()
+    };
     let (friend, foe) = if with_defenders {
         (st.wars[wi].defenders[0], st.wars[wi].attackers[0])
     } else {
@@ -282,7 +341,11 @@ pub fn join(st: &mut GameState, data: &GameData, wi: usize, m: u16, with_defende
         crate::diplomacy::on_war(st, m, f);
     }
     add_rel(st, m, friend, 20);
-    events.push(GameEvent::Intervention { country: m, with: friend, against: foe });
+    events.push(GameEvent::Intervention {
+        country: m,
+        with: friend,
+        against: foe,
+    });
     let impact = war_impact(st, m, &foes) * 0.6;
     raise(st, impact, events);
 }

@@ -251,7 +251,9 @@ pub fn eq_get(e: &Equipment, f: EqField) -> f64 {
         EqField::Artillery => e.artillery,
         EqField::Fighters => e.fighters,
         EqField::Drones => e.drones,
-        EqField::NavalPoints => e.frigates + e.submarines * 1.5 + e.destroyers * 2.0 + e.carriers * 8.0,
+        EqField::NavalPoints => {
+            e.frigates + e.submarines * 1.5 + e.destroyers * 2.0 + e.carriers * 8.0
+        }
     }
 }
 
@@ -299,7 +301,9 @@ pub fn can_afford(c: &CountryState, kind: UnitKind, fraction: f64, manpower_pool
     // Drone'lar hava kanadı için isteğe bağlı (yoksa savaş uçağıyla telafi edilir).
     let eq_ok = s.equipment.iter().all(|&(f, n)| match (kind, f) {
         (UnitKind::AirWing, EqField::Drones) => true,
-        (UnitKind::AirWing, EqField::Fighters) => eq_get(&c.equipment, f) + eq_get(&c.equipment, EqField::Drones) * 0.5 >= n * fraction,
+        (UnitKind::AirWing, EqField::Fighters) => {
+            eq_get(&c.equipment, f) + eq_get(&c.equipment, EqField::Drones) * 0.5 >= n * fraction
+        }
         _ => eq_get(&c.equipment, f) >= n * fraction,
     });
     eq_ok && manpower_pool >= s.manpower * fraction
@@ -313,10 +317,19 @@ pub fn consume(c: &mut CountryState, kind: UnitKind, fraction: f64, from_personn
         if kind == UnitKind::AirWing && field == EqField::Drones {
             continue;
         }
-        let have = eq_get(&c.equipment, field) + if kind == UnitKind::AirWing { c.equipment.drones * 0.5 } else { 0.0 };
+        let have = eq_get(&c.equipment, field)
+            + if kind == UnitKind::AirWing {
+                c.equipment.drones * 0.5
+            } else {
+                0.0
+            };
         f = f.min(have / n);
     }
-    let pool = if from_personnel { c.military_personnel } else { c.manpower };
+    let pool = if from_personnel {
+        c.military_personnel
+    } else {
+        c.manpower
+    };
     f = f.min(pool / s.manpower).max(0.0);
     if f <= 0.0 {
         return 0.0;
@@ -363,8 +376,15 @@ pub fn initial_force(c: &CountryState) -> Vec<UnitKind> {
     let art = cap(e.artillery * 0.5 / 108.0, 25);
     let air = cap((e.fighters + e.drones * 0.5) * 0.8 / 36.0, 40);
     let naval = e.frigates + e.submarines * 1.5 + e.destroyers * 2.0 + e.carriers * 8.0;
-    let fleets = if c.coastal { cap(naval * 0.85 / NAVAL_POINTS_PER_FLEET, 30) } else { 0 };
-    let used = armor as f64 * 8_000.0 + mech as f64 * 10_000.0 + art as f64 * 5_000.0 + air as f64 * 1_500.0
+    let fleets = if c.coastal {
+        cap(naval * 0.85 / NAVAL_POINTS_PER_FLEET, 30)
+    } else {
+        0
+    };
+    let used = armor as f64 * 8_000.0
+        + mech as f64 * 10_000.0
+        + art as f64 * 5_000.0
+        + air as f64 * 1_500.0
         + fleets as f64 * 6_000.0;
     let inf = cap((personnel - used) / 12_000.0, 90).max(1);
     for (k, n) in [

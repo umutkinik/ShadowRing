@@ -31,12 +31,14 @@ mod imp {
                     log::info!("Steam bağlandı: {}", client.friends().name());
                     // Geri çağrı pompası (başarım kayıt onayları vb.)
                     let pump = client.clone();
-                    let _ = thread::Builder::new().name("ww3-steam".into()).spawn(move || {
-                        loop {
-                            pump.run_callbacks();
-                            thread::sleep(Duration::from_millis(100));
-                        }
-                    });
+                    let _ = thread::Builder::new()
+                        .name("ww3-steam".into())
+                        .spawn(move || {
+                            loop {
+                                pump.run_callbacks();
+                                thread::sleep(Duration::from_millis(100));
+                            }
+                        });
                     Self(Mutex::new(Some(client)))
                 }
                 Err(e) => {
@@ -47,7 +49,11 @@ mod imp {
         }
 
         fn with<R>(&self, f: impl FnOnce(&steamworks::Client) -> R) -> Option<R> {
-            self.0.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(f)
+            self.0
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .as_ref()
+                .map(f)
         }
 
         pub fn status(&self) -> SteamStatus {

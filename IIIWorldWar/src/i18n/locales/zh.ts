@@ -685,4 +685,8 @@ export const zh: Messages = {
   'evt.spyScandal.0.fx': "稳定度 +2%，与 {b} 关系 −15。",
   'evt.spyScandal.1': "压下此事作为筹码",
   'evt.spyScandal.1.fx': "影响力 +10。",
+  'units.resupply': "回撤补给",
+  'units.resupplyHint': "撤回最近的补给充足地区",
+  'order.fail.alreadySupplied': "这些部队补给已充足（或没有可到达的补给区）。",
+  'mode.act.resupplyLow': "派去补给",
 };

@@ -111,7 +111,10 @@ pub fn read_frame(r: &mut impl Read, max: usize) -> io::Result<(u8, Vec<u8>)> {
     r.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len) as usize;
     if len == 0 || len > max {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("geçersiz çerçeve uzunluğu: {len}")));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("geçersiz çerçeve uzunluğu: {len}"),
+        ));
     }
     let mut buf = vec![0u8; len];
     r.read_exact(&mut buf)?;

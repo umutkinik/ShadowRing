@@ -24,7 +24,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
-                .level(if cfg!(debug_assertions) { log::LevelFilter::Debug } else { log::LevelFilter::Info })
+                .level(if cfg!(debug_assertions) {
+                    log::LevelFilter::Debug
+                } else {
+                    log::LevelFilter::Info
+                })
                 .build(),
         )
         .manage(world::WorldState::default())
@@ -45,11 +49,13 @@ pub fn run() {
             }
 
             // Haritayı ön yüz istemeden önce arka planda üretmeye başla.
-            std::thread::Builder::new().name("ww3-world-load".into()).spawn(move || {
-                if let Err(e) = handle.state::<world::WorldState>().get_or_load(&handle) {
-                    log::error!("dünya haritası yüklenemedi: {e}");
-                }
-            })?;
+            std::thread::Builder::new()
+                .name("ww3-world-load".into())
+                .spawn(move || {
+                    if let Err(e) = handle.state::<world::WorldState>().get_or_load(&handle) {
+                        log::error!("dünya haritası yüklenemedi: {e}");
+                    }
+                })?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

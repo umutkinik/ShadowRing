@@ -61,7 +61,11 @@ impl WorldMap {
         Self::from_features(&features, width, height)
     }
 
-    pub fn from_features(features: &[Feature], width: u32, height: u32) -> Result<Self, WorldMapError> {
+    pub fn from_features(
+        features: &[Feature],
+        width: u32,
+        height: u32,
+    ) -> Result<Self, WorldMapError> {
         if features.len() >= u16::MAX as usize {
             return Err(WorldMapError::TooManyCountries(features.len()));
         }
@@ -96,7 +100,11 @@ impl WorldMap {
             countries.push(CountryMeta {
                 id,
                 iso3: s("iso3"),
-                iso2: f.prop_str("iso2").filter(|v| v.len() == 2).unwrap_or_default().to_owned(),
+                iso2: f
+                    .prop_str("iso2")
+                    .filter(|v| v.len() == 2)
+                    .unwrap_or_default()
+                    .to_owned(),
                 name: s("name"),
                 names: f.prop_str_map("names"),
                 name_long: s("name_long"),
@@ -175,7 +183,12 @@ impl WorldMap {
             c.coastal = coastal[c.id.index()];
         }
 
-        Ok(Self { width, height, ids, countries })
+        Ok(Self {
+            width,
+            height,
+            ids,
+            countries,
+        })
     }
 
     #[inline]
@@ -196,11 +209,14 @@ impl WorldMap {
     }
 
     pub fn country(&self, id: CountryId) -> Option<&CountryMeta> {
-        id.0.checked_sub(1).and_then(|i| self.countries.get(i as usize))
+        id.0.checked_sub(1)
+            .and_then(|i| self.countries.get(i as usize))
     }
 
     pub fn find_iso3(&self, iso3: &str) -> Option<&CountryMeta> {
-        self.countries.iter().find(|c| c.iso3.eq_ignore_ascii_case(iso3))
+        self.countries
+            .iter()
+            .find(|c| c.iso3.eq_ignore_ascii_case(iso3))
     }
 
     /// Raster'ı IPC / disk için ikili formata yazar (bkz. modül dokümantasyonu).
@@ -232,7 +248,10 @@ impl WorldMap {
         if body.len() != w as usize * h as usize * 2 {
             return Err(WorldMapError::Corrupt("veri uzunluğu uyuşmuyor"));
         }
-        let ids = body.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let ids = body
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
         Ok((w, h, ids))
     }
 }

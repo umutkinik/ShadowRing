@@ -59,6 +59,9 @@ pub struct CountryMeta {
 impl CountryMeta {
     /// İstenen dildeki ad; yoksa varsayılan ada düşer.
     pub fn localized_name(&self, lang: &str) -> &str {
-        self.names.get(lang).map(String::as_str).unwrap_or(&self.name)
+        self.names
+            .get(lang)
+            .map(String::as_str)
+            .unwrap_or(&self.name)
     }
 }

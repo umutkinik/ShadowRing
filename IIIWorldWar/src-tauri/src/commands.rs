@@ -111,7 +111,11 @@ pub fn quit_app(app: AppHandle) {
 
 /// Simülasyon karelerine abone ol (`WW3F` ikili, Channel üzerinden → `ArrayBuffer`).
 #[tauri::command]
-pub fn sim_subscribe(host: State<SimHost>, net: State<NetState>, on_frame: Channel<InvokeResponseBody>) {
+pub fn sim_subscribe(
+    host: State<SimHost>,
+    net: State<NetState>,
+    on_frame: Channel<InvokeResponseBody>,
+) {
     net.set_channel(on_frame.clone());
     host.subscribe(on_frame);
 }
@@ -150,7 +154,9 @@ pub fn sim_set_paused(host: State<SimHost>, net: State<NetState>, paused: bool) 
 #[tauri::command]
 pub fn sim_command(host: State<SimHost>, net: State<NetState>, command: Command) -> CmdResult<()> {
     if let Some(c) = net.client() {
-        return c.command(&command).map_err(|e| CommandError::Msg(e.to_string()));
+        return c
+            .command(&command)
+            .map_err(|e| CommandError::Msg(e.to_string()));
     }
     host.command(command).map_err(CommandError::Msg)
 }
@@ -165,7 +171,11 @@ pub fn sim_detail(host: State<SimHost>, net: State<NetState>, index: u16) -> Opt
 
 /// Oyuncunun savaşlarının cephe özeti (küçük → JSON).
 #[tauri::command]
-pub fn sim_war_summary(host: State<SimHost>, net: State<NetState>, player: u16) -> Vec<ww3_core::war::WarFront> {
+pub fn sim_war_summary(
+    host: State<SimHost>,
+    net: State<NetState>,
+    player: u16,
+) -> Vec<ww3_core::war::WarFront> {
     if let Some(c) = net.client() {
         return net::rpc(&c, RpcRequest::WarSummary { player }).unwrap_or_default();
     }
@@ -180,7 +190,9 @@ pub fn sim_diplomacy(
     target: u16,
 ) -> Option<ww3_core::diplomacy::DiploView> {
     if let Some(c) = net.client() {
-        return net::rpc(&c, RpcRequest::Diplomacy { player, target }).ok().flatten();
+        return net::rpc(&c, RpcRequest::Diplomacy { player, target })
+            .ok()
+            .flatten();
     }
     host.read(|s| s.diplomacy(player, target)).flatten()
 }
@@ -192,7 +204,9 @@ pub fn sim_diplomacy_overview(
     player: u16,
 ) -> Option<ww3_core::diplomacy::DiploOverview> {
     if let Some(c) = net.client() {
-        return net::rpc(&c, RpcRequest::DiplomacyOverview { player }).ok().flatten();
+        return net::rpc(&c, RpcRequest::DiplomacyOverview { player })
+            .ok()
+            .flatten();
     }
     host.read(|s| s.diplomacy_overview(player)).flatten()
 }
@@ -217,7 +231,9 @@ pub fn sim_objectives(
     player: u16,
 ) -> Option<ww3_core::objectives::ObjectivesView> {
     if let Some(c) = net.client() {
-        return net::rpc(&c, RpcRequest::Objectives { player }).ok().flatten();
+        return net::rpc(&c, RpcRequest::Objectives { player })
+            .ok()
+            .flatten();
     }
     host.read(|s| s.objectives(player)).flatten()
 }
@@ -227,7 +243,9 @@ pub fn sim_objectives(
 pub fn sim_relations(host: State<SimHost>, net: State<NetState>, index: u16) -> Response {
     let row: Vec<i8> = match net.client() {
         Some(c) => net::rpc(&c, RpcRequest::Relations { index }).unwrap_or_default(),
-        None => host.read(|s| s.relations_row(index as usize)).unwrap_or_default(),
+        None => host
+            .read(|s| s.relations_row(index as usize))
+            .unwrap_or_default(),
     };
     Response::new(row.into_iter().map(|v| v as u8).collect::<Vec<u8>>())
 }
@@ -245,8 +263,13 @@ pub async fn mp_host(app: AppHandle, name: String, port: u16) -> CmdResult<Sessi
     let world = blocking_world(app.clone()).await?;
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<SimHost>().clear();
-        let port = if port == 0 { ww3_server::proto::DEFAULT_PORT } else { port };
-        app.state::<NetState>().host(&app, world.data.clone(), &name, port)
+        let port = if port == 0 {
+            ww3_server::proto::DEFAULT_PORT
+        } else {
+            port
+        };
+        app.state::<NetState>()
+            .host(&app, world.data.clone(), &name, port)
     })
     .await
     .map_err(|e| CommandError::Msg(e.to_string()))?
@@ -257,7 +280,9 @@ pub async fn mp_host(app: AppHandle, name: String, port: u16) -> CmdResult<Sessi
 pub async fn mp_join(app: AppHandle, address: String, name: String) -> CmdResult<Session> {
     let world = blocking_world(app.clone()).await?;
     tauri::async_runtime::spawn_blocking(move || {
-        let s = app.state::<NetState>().join(&app, &world.data, &address, &name)?;
+        let s = app
+            .state::<NetState>()
+            .join(&app, &world.data, &address, &name)?;
         app.state::<SimHost>().clear();
         Ok::<_, String>(s)
     })
@@ -274,10 +299,12 @@ pub fn mp_leave(net: State<NetState>) {
 /// Yerel ağdaki oyunlar (≈1 sn dinler).
 #[tauri::command]
 pub async fn mp_discover() -> CmdResult<Vec<LanGame>> {
-    tauri::async_runtime::spawn_blocking(|| ww3_server::discovery::discover(std::time::Duration::from_millis(900)))
-        .await
-        .map_err(|e| CommandError::Msg(e.to_string()))?
-        .map_err(|e| CommandError::Msg(e.to_string()))
+    tauri::async_runtime::spawn_blocking(|| {
+        ww3_server::discovery::discover(std::time::Duration::from_millis(900))
+    })
+    .await
+    .map_err(|e| CommandError::Msg(e.to_string()))?
+    .map_err(|e| CommandError::Msg(e.to_string()))
 }
 
 // ------------------------------------------------------------------ Steam
@@ -290,7 +317,12 @@ pub fn steam_status(steam: State<crate::steam::SteamState>) -> crate::steam::Ste
 /// Başarım aç (kimlik Steamworks panelindeki API adıyla aynı olmalı). Yalnızca bilinen kimlikler.
 #[tauri::command]
 pub fn steam_unlock(steam: State<crate::steam::SteamState>, id: String) {
-    const KNOWN: [&str; 4] = ["FIRST_WAR", "FIRST_VICTORY", "FIRST_ALLIANCE", "FIRST_MULTIPLAYER"];
+    const KNOWN: [&str; 4] = [
+        "FIRST_WAR",
+        "FIRST_VICTORY",
+        "FIRST_ALLIANCE",
+        "FIRST_MULTIPLAYER",
+    ];
     if KNOWN.contains(&id.as_str()) {
         steam.unlock(&id);
     }
@@ -298,7 +330,12 @@ pub fn steam_unlock(steam: State<crate::steam::SteamState>, id: String) {
 
 #[tauri::command]
 pub fn steam_presence(steam: State<crate::steam::SteamState>, text: Option<String>) {
-    let text = text.map(|t| t.chars().filter(|c| !c.is_control()).take(64).collect::<String>());
+    let text = text.map(|t| {
+        t.chars()
+            .filter(|c| !c.is_control())
+            .take(64)
+            .collect::<String>()
+    });
     steam.presence(text.as_deref());
 }
 
@@ -311,11 +348,14 @@ pub async fn save_game(app: AppHandle, name: String) -> CmdResult<SaveInfo> {
         let encode = |s: &Simulation| save::encode(&s.state, &name, saves::now_ms());
         let bytes = if net.client().is_some() {
             // Çok oyunculu: yalnızca ev sahibi (sunucu bu süreçte) kayıt alabilir.
-            net.read_server(encode).ok_or("yalnızca ev sahibi kayıt alabilir")?
+            net.read_server(encode)
+                .ok_or("yalnızca ev sahibi kayıt alabilir")?
         } else {
-            app.state::<SimHost>().read(encode).ok_or("aktif oyun yok")?
+            app.state::<SimHost>()
+                .read(encode)
+                .ok_or("aktif oyun yok")?
         }
-            .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?;
         saves::write(&app, &name, &bytes)
     })
     .await

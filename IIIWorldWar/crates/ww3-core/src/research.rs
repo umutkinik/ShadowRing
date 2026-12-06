@@ -71,15 +71,20 @@ pub fn start(c: &mut CountryState, branch: u8) -> bool {
 pub fn daily(st: &mut GameState, humans: &[u16], at_war: &[bool], events: &mut Vec<GameEvent>) {
     let n = st.countries.len();
     for i in 0..n {
-        let warring = at_war.get(i * n..(i + 1) * n).is_some_and(|r| r.iter().any(|&b| b));
+        let warring = at_war
+            .get(i * n..(i + 1) * n)
+            .is_some_and(|r| r.iter().any(|&b| b));
         let c = &mut st.countries[i];
         if c.capitulated {
             continue;
         }
         if c.research.is_none() && !humans.contains(&(i as u16)) {
             // Savaşta: kara → hava; barışta: sanayi öncelikli; hep en düşük seviyeden
-            let order: [usize; 5] =
-                if warring { [LAND, AIR, DEFENSE, INDUSTRY, NAVAL] } else { [INDUSTRY, LAND, AIR, DEFENSE, NAVAL] };
+            let order: [usize; 5] = if warring {
+                [LAND, AIR, DEFENSE, INDUSTRY, NAVAL]
+            } else {
+                [INDUSTRY, LAND, AIR, DEFENSE, NAVAL]
+            };
             let pick = order
                 .iter()
                 .copied()
@@ -89,7 +94,9 @@ pub fn daily(st: &mut GameState, humans: &[u16], at_war: &[bool], events: &mut V
                 c.research = Some((b as u8, 0.0));
             }
         }
-        let Some((branch, progress)) = c.research else { continue };
+        let Some((branch, progress)) = c.research else {
+            continue;
+        };
         let b = branch as usize;
         let Some(need) = days_needed(c, b) else {
             c.research = None;
@@ -99,7 +106,11 @@ pub fn daily(st: &mut GameState, humans: &[u16], at_war: &[bool], events: &mut V
         if progress >= need {
             c.tech[b] += 1;
             c.research = None;
-            events.push(GameEvent::ResearchDone { country: i as u16, branch, level: c.tech[b] });
+            events.push(GameEvent::ResearchDone {
+                country: i as u16,
+                branch,
+                level: c.tech[b],
+            });
         } else {
             c.research = Some((branch, progress));
         }
@@ -126,7 +137,8 @@ pub fn view(c: &CountryState) -> ResearchView {
         levels: c.tech,
         days,
         current: c.research.and_then(|(b, p)| {
-            days_needed(c, b as usize).map(|need| (b, (p / need).min(1.0), (need - p).max(0.0).ceil() as u32))
+            days_needed(c, b as usize)
+                .map(|need| (b, (p / need).min(1.0), (need - p).max(0.0).ceil() as u32))
         }),
         speed: speed(c),
     }

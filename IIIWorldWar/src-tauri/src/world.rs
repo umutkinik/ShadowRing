@@ -53,7 +53,9 @@ pub fn data_path(app: &AppHandle, rel: &str) -> Result<PathBuf, String> {
             return Ok(p);
         }
     }
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(rel);
     if dev.exists() {
         return Ok(dev);
     }
@@ -69,7 +71,8 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
     let t = Instant::now();
     let path = data_path(app, GEOJSON_REL)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let map = WorldMap::from_geojson(&bytes, RASTER_WIDTH, RASTER_HEIGHT).map_err(|e| e.to_string())?;
+    let map =
+        WorldMap::from_geojson(&bytes, RASTER_WIDTH, RASTER_HEIGHT).map_err(|e| e.to_string())?;
     let raster = Arc::new(map.encode_raster());
     let (mut mods, patches) = mods::load_enabled(app);
     let countries = read_text(app, "data/countries.json")?;
@@ -83,7 +86,8 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
                 m.enabled = false;
                 m.error = Some(e.to_string());
             }
-            GameData::build(map.countries.clone(), &countries, &blocs, &[]).map_err(|e| e.to_string())?
+            GameData::build(map.countries.clone(), &countries, &blocs, &[])
+                .map_err(|e| e.to_string())?
         }
         Err(e) => return Err(e.to_string()),
     };
@@ -95,8 +99,17 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
         t.elapsed()
     );
     let terrain_path = data_path(app, "data/terrain.bin")?;
-    let terrain = std::fs::read(&terrain_path).map_err(|e| format!("{}: {e}", terrain_path.display()))?;
-    let nav = NavGrid::build(&map.ids, map.width, map.height, &terrain, NAV_W, NAV_H, &map.countries);
+    let terrain =
+        std::fs::read(&terrain_path).map_err(|e| format!("{}: {e}", terrain_path.display()))?;
+    let nav = NavGrid::build(
+        &map.ids,
+        map.width,
+        map.height,
+        &terrain,
+        NAV_W,
+        NAV_H,
+        &map.countries,
+    );
     let data = data.with_nav(nav);
     // Şehirler isteğe bağlıdır (eski veri klasörleriyle de açılsın)
     let data = match read_text(app, "data/cities.json") {
@@ -106,6 +119,18 @@ fn load(app: &AppHandle) -> Result<LoadedWorld, String> {
             data
         }
     };
-    log::info!("oyun verisi: {} ülke, {} blok, {} mod, {}x{} ızgara", data.len(), data.blocs.len(), mods.len(), NAV_W, NAV_H);
-    Ok(LoadedWorld { map, raster, data: Arc::new(data), mods })
+    log::info!(
+        "oyun verisi: {} ülke, {} blok, {} mod, {}x{} ızgara",
+        data.len(),
+        data.blocs.len(),
+        mods.len(),
+        NAV_W,
+        NAV_H
+    );
+    Ok(LoadedWorld {
+        map,
+        raster,
+        data: Arc::new(data),
+        mods,
+    })
 }

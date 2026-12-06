@@ -9,50 +9,163 @@ use crate::state::{GameState, War};
 
 /// Arayüze bildirilen olaylar (simülasyon içinde birikir, sürücü tarafından boşaltılır).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum GameEvent {
-    WarDeclared { attacker: u16, defender: u16, joined: Vec<u16> },
-    PeaceSigned { a: u16, b: u16 },
-    PeaceRejected { from: u16, to: u16 },
+    WarDeclared {
+        attacker: u16,
+        defender: u16,
+        joined: Vec<u16>,
+    },
+    PeaceSigned {
+        a: u16,
+        b: u16,
+    },
+    PeaceRejected {
+        from: u16,
+        to: u16,
+    },
     /// İnsan oyuncuya ateşkes teklifi (kabul = karşı teklif).
-    PeaceOffered { from: u16, to: u16 },
-    DiploAccepted { from: u16, to: u16, action: crate::diplomacy::DiploAction },
-    DiploRejected { from: u16, to: u16, action: crate::diplomacy::DiploAction },
-    JustificationReady { country: u16, target: u16 },
+    PeaceOffered {
+        from: u16,
+        to: u16,
+    },
+    DiploAccepted {
+        from: u16,
+        to: u16,
+        action: crate::diplomacy::DiploAction,
+    },
+    DiploRejected {
+        from: u16,
+        to: u16,
+        action: crate::diplomacy::DiploAction,
+    },
+    JustificationReady {
+        country: u16,
+        target: u16,
+    },
     /// Yapay zekâ `to`'ya karşı savaş hazırlığına başladı.
-    WarThreat { from: u16, to: u16 },
-    OfferReceived { from: u16, to: u16, kind: PactKind },
-    ObjectiveCompleted { country: u16, kind: String },
-    PeaceConference { loser: u16, victor: u16 },
+    WarThreat {
+        from: u16,
+        to: u16,
+    },
+    OfferReceived {
+        from: u16,
+        to: u16,
+        kind: PactKind,
+    },
+    ObjectiveCompleted {
+        country: u16,
+        kind: String,
+    },
+    PeaceConference {
+        loser: u16,
+        victor: u16,
+    },
     /// Gerilim düzeyi yükseldi (1 gergin · 2 kriz · 3 dünya savaşı)
-    TensionLevel { level: u8 },
+    TensionLevel {
+        level: u8,
+    },
     /// Oyuncuya karar gerektiren olay
-    Decision { country: u16, kind: crate::events::EventKind },
-    ResearchDone { country: u16, branch: u8, level: u8 },
-    AirRaid { by: u16, target: u16, cell: u32, factories: f32 },
-    Blockade { country: u16, share: f32 },
+    Decision {
+        country: u16,
+        kind: crate::events::EventKind,
+    },
+    ResearchDone {
+        country: u16,
+        branch: u8,
+        level: u8,
+    },
+    AirRaid {
+        by: u16,
+        target: u16,
+        cell: u32,
+        factories: f32,
+    },
+    Blockade {
+        country: u16,
+        share: f32,
+    },
     /// Çıkarma başladı (deniz nakli)
-    AmphibiousLaunched { country: u16, cell: u32, days: u32, units: u32 },
-    Landing { country: u16, cell: u32 },
-    LandingFailed { country: u16, cell: u32 },
+    AmphibiousLaunched {
+        country: u16,
+        cell: u32,
+        days: u32,
+        units: u32,
+    },
+    Landing {
+        country: u16,
+        cell: u32,
+    },
+    LandingFailed {
+        country: u16,
+        cell: u32,
+    },
     /// Emir uygulanamadı (neden: i18n anahtarı)
-    OrderFailed { country: u16, reason: String },
-    NuclearStrike { by: u16, target: u16, cell: u32, intercepted: bool },
-    SanctionImposed { from: u16, to: u16 },
-    ArmsSent { from: u16, to: u16 },
+    OrderFailed {
+        country: u16,
+        reason: String,
+    },
+    NuclearStrike {
+        by: u16,
+        target: u16,
+        cell: u32,
+        intercepted: bool,
+    },
+    SanctionImposed {
+        from: u16,
+        to: u16,
+    },
+    ArmsSent {
+        from: u16,
+        to: u16,
+    },
     /// `country`, `with`'in yanında `against`'e karşı savaşa girdi
-    Intervention { country: u16, with: u16, against: u16 },
-    PeaceSettled { victor: u16, loser: u16, terms: crate::peace::Terms },
-    Victory { country: u16 },
+    Intervention {
+        country: u16,
+        with: u16,
+        against: u16,
+    },
+    PeaceSettled {
+        victor: u16,
+        loser: u16,
+        terms: crate::peace::Terms,
+    },
+    Victory {
+        country: u16,
+    },
     /// Yapay zekâ ülkeleri arasında pakt (garanti: `a`, `b`'yi garanti eder).
-    PactSigned { a: u16, b: u16, kind: PactKind },
-    PactBroken { a: u16, b: u16, kind: PactKind },
-    UnitTrained { country: u16, kind: crate::military::UnitKind },
-    Capitulated { country: u16 },
+    PactSigned {
+        a: u16,
+        b: u16,
+        kind: PactKind,
+    },
+    PactBroken {
+        a: u16,
+        b: u16,
+        kind: PactKind,
+    },
+    UnitTrained {
+        country: u16,
+        kind: crate::military::UnitKind,
+    },
+    Capitulated {
+        country: u16,
+    },
     /// `by`, `country`'nin başkentini ele geçirdi.
-    CapitalCaptured { by: u16, country: u16 },
+    CapitalCaptured {
+        by: u16,
+        country: u16,
+    },
     /// Büyük bir şehir (zafer puanı ≥ 2) el değiştirdi. `city`: şehrin ızgara hücresi.
-    CityCaptured { by: u16, country: u16, city: u32 },
+    CityCaptured {
+        by: u16,
+        country: u16,
+        city: u32,
+    },
 }
 
 /// Bir savaşın oyuncu açısından özeti (savaş paneli için).
@@ -73,9 +186,17 @@ pub struct WarFront {
 }
 
 /// `player`'ın savaşta olduğu her ülke için cephe özeti.
-pub fn war_summary(st: &GameState, data: &GameData, nav: &NavGrid, at_war: &[bool], player: u16) -> Vec<WarFront> {
+pub fn war_summary(
+    st: &GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    at_war: &[bool],
+    player: u16,
+) -> Vec<WarFront> {
     let n = data.len();
-    let enemies: Vec<u16> = (0..n as u16).filter(|&e| at_war[player as usize * n + e as usize]).collect();
+    let enemies: Vec<u16> = (0..n as u16)
+        .filter(|&e| at_war[player as usize * n + e as usize])
+        .collect();
     if enemies.is_empty() {
         return Vec::new();
     }
@@ -91,7 +212,10 @@ pub fn war_summary(st: &GameState, data: &GameData, nav: &NavGrid, at_war: &[boo
                     k != 0 && k != e + 1 && at_war[(k as usize - 1) * n + e as usize]
                 })
                 .count();
-            let theirs = my_cells.iter().filter(|&&c| st.controller[c as usize] == e + 1).count();
+            let theirs = my_cells
+                .iter()
+                .filter(|&&c| st.controller[c as usize] == e + 1)
+                .count();
             WarFront {
                 enemy: e,
                 we_hold: ours as f32 / cells.len().max(1) as f32,
@@ -141,7 +265,12 @@ fn set_rel(st: &mut GameState, n: usize, a: u16, b: u16, v: i8) {
 
 /// Savaş ilan et. Hedefin askeri müttefikleri savunmaya katılır (saldırganla müttefik olanlar hariç).
 /// Zaten savaştalarsa ya da biri teslim olmuşsa `None`.
-pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u16) -> Option<GameEvent> {
+pub fn declare_war(
+    st: &mut GameState,
+    data: &GameData,
+    attacker: u16,
+    target: u16,
+) -> Option<GameEvent> {
     let n = data.len();
     if attacker == target
         || attacker as usize >= n
@@ -149,7 +278,8 @@ pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u
         || st.countries[attacker as usize].capitulated
         || st.countries[target as usize].capitulated
         || st.wars.iter().any(|w| w.opposed(attacker, target))
-        || allied(data, st, attacker, target) && data.military_allies[attacker as usize * n + target as usize]
+        || allied(data, st, attacker, target)
+            && data.military_allies[attacker as usize * n + target as usize]
         || has_pact(st, attacker, target, PactKind::NonAggression)
         || has_pact(st, attacker, target, PactKind::Alliance)
     {
@@ -176,21 +306,34 @@ pub fn declare_war(st: &mut GameState, data: &GameData, attacker: u16, target: u
     for c in 0..n as u16 {
         if c != attacker && !defenders.contains(&c) {
             let i = attacker as usize * n + c as usize;
-            let v = (st.relations[i] as i32 - if allied(data, st, target, c) { 15 } else { 4 }).clamp(-100, 100) as i8;
+            let v = (st.relations[i] as i32 - if allied(data, st, target, c) { 15 } else { 4 })
+                .clamp(-100, 100) as i8;
             set_rel(st, n, attacker, c, v);
         }
     }
-    st.tension = (st.tension + crate::escalation::war_impact(st, attacker, &defenders)).min(crate::escalation::MAX_TENSION);
+    st.tension = (st.tension + crate::escalation::war_impact(st, attacker, &defenders))
+        .min(crate::escalation::MAX_TENSION);
     let joined = defenders[1..].to_vec();
-    st.wars.push(War { id: st.next_war_id, attackers: vec![attacker], defenders, start_tick: st.tick });
+    st.wars.push(War {
+        id: st.next_war_id,
+        attackers: vec![attacker],
+        defenders,
+        start_tick: st.tick,
+    });
     st.next_war_id += 1;
-    Some(GameEvent::WarDeclared { attacker, defender: target, joined })
+    Some(GameEvent::WarDeclared {
+        attacker,
+        defender: target,
+        joined,
+    })
 }
 
 /// `a` ile `b` arasında barış. İkisi de savaşın liderleriyse savaş tamamen biter; değilse yan
 /// katılımcı savaştan çekilir. Kontrol, statüko ante bellum'a döner (teslim olanlar hariç).
 pub fn make_peace(st: &mut GameState, nav: Option<&NavGrid>, a: u16, b: u16) -> bool {
-    let Some(wi) = st.wars.iter().position(|w| w.opposed(a, b)) else { return false };
+    let Some(wi) = st.wars.iter().position(|w| w.opposed(a, b)) else {
+        return false;
+    };
     let w = &mut st.wars[wi];
     let leaders = [w.attackers[0], w.defenders[0]];
     if leaders.contains(&a) && leaders.contains(&b) {
@@ -230,7 +373,12 @@ pub fn restore_control(st: &mut GameState, nav: Option<&NavGrid>) {
 }
 
 /// Toprağının ≥ %75'i işgal altındaki ülke teslim olur: savaşlardan çekilir, birlikleri dağılır.
-pub fn check_capitulation(st: &mut GameState, data: &GameData, nav: &NavGrid, events: &mut Vec<GameEvent>) {
+pub fn check_capitulation(
+    st: &mut GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    events: &mut Vec<GameEvent>,
+) {
     let n = st.countries.len();
     let mut occupied = vec![0u32; n];
     for (c, &home) in nav.home.iter().enumerate() {
@@ -253,7 +401,8 @@ pub fn check_capitulation(st: &mut GameState, data: &GameData, nav: &NavGrid, ev
         }
         // Teslimiyet: toprağın %75'i YA DA şehir zafer puanının %70'i (ve toprağın en az %40'ı) düşünce.
         let vp_total = data.country_vp.get(i).copied().unwrap_or(0);
-        let cities_fallen = vp_total > 0 && lost_vp[i] * 10 >= vp_total * 7 && occupied[i] * 5 >= total * 2;
+        let cities_fallen =
+            vp_total > 0 && lost_vp[i] * 10 >= vp_total * 7 && occupied[i] * 5 >= total * 2;
         if occupied[i] * 4 >= total * 3 || cities_fallen {
             st.countries[i].capitulated = true;
             let me = i as u16;
@@ -262,7 +411,8 @@ pub fn check_capitulation(st: &mut GameState, data: &GameData, nav: &NavGrid, ev
                 w.attackers.retain(|&x| x != me);
                 w.defenders.retain(|&x| x != me);
             }
-            st.wars.retain(|w| !w.attackers.is_empty() && !w.defenders.is_empty());
+            st.wars
+                .retain(|w| !w.attackers.is_empty() && !w.defenders.is_empty());
             events.push(GameEvent::Capitulated { country: me });
             crate::peace::open(st, nav, me, events);
         }
@@ -300,7 +450,14 @@ mod tests {
         let d = &sim.data;
         // BBB (EAST) → AAA (WEST): CCC, AAA'nın askeri müttefiki → savunmaya katılır.
         let ev = declare_war(&mut st, d, 1, 0).unwrap();
-        assert_eq!(ev, GameEvent::WarDeclared { attacker: 1, defender: 0, joined: vec![2] });
+        assert_eq!(
+            ev,
+            GameEvent::WarDeclared {
+                attacker: 1,
+                defender: 0,
+                joined: vec![2]
+            }
+        );
         let m = war_matrix(&st.wars, 3);
         assert!(m[3 + 2] && m[3]); // BBB–CCC ve BBB–AAA
         assert!(declare_war(&mut st, d, 1, 0).is_none()); // tekrar ilan edilemez

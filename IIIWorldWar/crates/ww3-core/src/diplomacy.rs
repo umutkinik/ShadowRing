@@ -132,12 +132,15 @@ fn opposed(st: &GameState, a: u16, b: u16) -> bool {
 /// Simetrik paktlar için sıra önemsiz; garanti için `a → b`.
 pub fn has_pact(st: &GameState, a: u16, b: u16, kind: PactKind) -> bool {
     st.diplomacy.pacts.iter().any(|p| {
-        p.kind == kind && ((p.a == a && p.b == b) || (kind != PactKind::Guarantee && p.a == b && p.b == a))
+        p.kind == kind
+            && ((p.a == a && p.b == b) || (kind != PactKind::Guarantee && p.a == b && p.b == a))
     })
 }
 
 fn shared_bloc(data: &GameData, a: u16, b: u16) -> bool {
-    data.country_blocs[a as usize].iter().any(|x| data.country_blocs[b as usize].contains(x))
+    data.country_blocs[a as usize]
+        .iter()
+        .any(|x| data.country_blocs[b as usize].contains(x))
 }
 
 /// Savaş gerekçesi üretme süresi (gün): ilişkiler kötüyse daha kısa.
@@ -152,23 +155,49 @@ pub fn aid_amount(st: &GameState, from: u16) -> f64 {
 }
 
 /// Yapay zekânın `from`'un teklifine bakışı. Skor ≥ 0 → kabul.
-pub fn evaluate(st: &GameState, data: &GameData, from: u16, to: u16, action: DiploAction) -> Option<Evaluation> {
+pub fn evaluate(
+    st: &GameState,
+    data: &GameData,
+    from: u16,
+    to: u16,
+    action: DiploAction,
+) -> Option<Evaluation> {
     let base = match action {
         DiploAction::NonAggression => -10,
         DiploAction::Alliance => -40,
         _ => return None,
     };
     let n = data.len();
-    let mut reasons = vec![Reason { key: "base".into(), value: base }];
+    let mut reasons = vec![Reason {
+        key: "base".into(),
+        value: base,
+    }];
     let mut push = |key: &str, value: i32| {
         if value != 0 {
-            reasons.push(Reason { key: key.into(), value });
+            reasons.push(Reason {
+                key: key.into(),
+                value,
+            });
         }
     };
     let r = rel(st, from, to) as i32;
-    push("relations", if action == DiploAction::Alliance { r * 4 / 5 } else { r / 2 });
+    push(
+        "relations",
+        if action == DiploAction::Alliance {
+            r * 4 / 5
+        } else {
+            r / 2
+        },
+    );
     if shared_bloc(data, from, to) {
-        push("sharedBloc", if action == DiploAction::Alliance { 25 } else { 20 });
+        push(
+            "sharedBloc",
+            if action == DiploAction::Alliance {
+                25
+            } else {
+                20
+            },
+        );
     }
     // Hedefin müttefiki bizimle savaşta mı / ortak düşman var mı
     let mut common_enemy = false;
@@ -181,7 +210,10 @@ pub fn evaluate(st: &GameState, data: &GameData, from: u16, to: u16, action: Dip
         if we_fight && (opposed(st, to, c) || rel(st, to, c) <= -60) {
             common_enemy = true;
         }
-        if we_fight && (data.military_allies[to as usize * n + c as usize] || has_pact(st, to, c, PactKind::Alliance)) {
+        if we_fight
+            && (data.military_allies[to as usize * n + c as usize]
+                || has_pact(st, to, c, PactKind::Alliance))
+        {
             ally_of_enemy = true;
         }
     }
@@ -216,7 +248,13 @@ pub fn evaluate(st: &GameState, data: &GameData, from: u16, to: u16, action: Dip
 }
 
 /// Eylem şu an yapılamıyorsa nedeni (i18n anahtarı).
-pub fn blocked(st: &GameState, data: &GameData, from: u16, to: u16, action: DiploAction) -> Option<&'static str> {
+pub fn blocked(
+    st: &GameState,
+    data: &GameData,
+    from: u16,
+    to: u16,
+    action: DiploAction,
+) -> Option<&'static str> {
     use DiploAction as A;
     let n = data.len();
     if from == to || from as usize >= n || to as usize >= n {
@@ -247,7 +285,13 @@ pub fn blocked(st: &GameState, data: &GameData, from: u16, to: u16, action: Dipl
         A::RevokeGuarantee if !guar => Some("notActive"),
         A::JustifyWar if war => Some("atWar"),
         A::JustifyWar if nap || ally || bloc_ally => Some("pact"),
-        A::JustifyWar if st.diplomacy.justifications.iter().any(|j| j.country == from && j.target == to) => {
+        A::JustifyWar
+            if st
+                .diplomacy
+                .justifications
+                .iter()
+                .any(|j| j.country == from && j.target == to) =>
+        {
             Some("already")
         }
         A::Sanction if crate::escalation::has_sanction(st, from, to) => Some("already"),
@@ -256,10 +300,20 @@ pub fn blocked(st: &GameState, data: &GameData, from: u16, to: u16, action: Dipl
         A::SendArms if war => Some("atWar"),
         A::SendArms if !st.wars.iter().any(|w| w.involves(to)) => Some("notAtWar"),
         A::SendAid if war => Some("atWar"),
-        A::SendAid if st.countries[from as usize].treasury < aid_amount(st, from) => Some("noMoney"),
+        A::SendAid if st.countries[from as usize].treasury < aid_amount(st, from) => {
+            Some("noMoney")
+        }
         _ => None,
     };
-    why.or_else(|| (st.diplomacy.influence.get(from as usize).copied().unwrap_or(0.0) < action.cost()).then_some("noInfluence"))
+    why.or_else(|| {
+        (st.diplomacy
+            .influence
+            .get(from as usize)
+            .copied()
+            .unwrap_or(0.0)
+            < action.cost())
+        .then_some("noInfluence")
+    })
 }
 
 /// Eylemi uygular. Kabul/ret olayları `events`'e eklenir. Döner: bir şey değişti mi.
@@ -285,10 +339,19 @@ pub fn apply(
     }
     st.diplomacy.influence[from as usize] -= action.cost();
     let tick = st.tick;
-    let pact = |st: &mut GameState, kind| st.diplomacy.pacts.push(Pact { a: from, b: to, kind, since: tick });
+    let pact = |st: &mut GameState, kind| {
+        st.diplomacy.pacts.push(Pact {
+            a: from,
+            b: to,
+            kind,
+            since: tick,
+        })
+    };
     let unpact = |st: &mut GameState, kind: PactKind| {
         st.diplomacy.pacts.retain(|p| {
-            !(p.kind == kind && ((p.a == from && p.b == to) || (kind != PactKind::Guarantee && p.a == to && p.b == from)))
+            !(p.kind == kind
+                && ((p.a == from && p.b == to)
+                    || (kind != PactKind::Guarantee && p.a == to && p.b == from)))
         })
     };
     match action {
@@ -356,7 +419,10 @@ pub fn apply(
 
 /// Geçerli (hazır ve süresi dolmamış) savaş gerekçesi var mı?
 pub fn has_casus_belli(st: &GameState, from: u16, to: u16) -> bool {
-    st.diplomacy.justifications.iter().any(|j| j.country == from && j.target == to && st.tick >= j.done)
+    st.diplomacy
+        .justifications
+        .iter()
+        .any(|j| j.country == from && j.target == to && st.tick >= j.done)
 }
 
 /// Günlük nüfuz geliri.
@@ -379,7 +445,10 @@ pub fn daily(st: &mut GameState, events: &mut Vec<GameEvent>) {
     let pairs = std::mem::take(&mut st.diplomacy.improving);
     let mut keep = Vec::with_capacity(pairs.len());
     for (a, b) in pairs {
-        if opposed(st, a, b) || rel(st, a, b) >= IMPROVE_CAP || st.diplomacy.influence[a as usize] < IMPROVE_UPKEEP {
+        if opposed(st, a, b)
+            || rel(st, a, b) >= IMPROVE_CAP
+            || st.diplomacy.influence[a as usize] < IMPROVE_UPKEEP
+        {
             continue;
         }
         st.diplomacy.influence[a as usize] -= IMPROVE_UPKEEP;
@@ -392,15 +461,24 @@ pub fn daily(st: &mut GameState, events: &mut Vec<GameEvent>) {
     for j in &mut st.diplomacy.justifications {
         if !j.announced && tick >= j.done {
             j.announced = true;
-            events.push(GameEvent::JustificationReady { country: j.country, target: j.target });
+            events.push(GameEvent::JustificationReady {
+                country: j.country,
+                target: j.target,
+            });
         }
     }
     let dead: Vec<bool> = st.countries.iter().map(|c| c.capitulated).collect();
     st.diplomacy.justifications.retain(|j| {
-        tick < j.done + JUSTIFICATION_VALID_DAYS * 24 && !dead[j.target as usize] && !dead[j.country as usize]
+        tick < j.done + JUSTIFICATION_VALID_DAYS * 24
+            && !dead[j.target as usize]
+            && !dead[j.country as usize]
     });
-    st.diplomacy.pacts.retain(|p| !dead[p.a as usize] && !dead[p.b as usize]);
-    st.diplomacy.offers.retain(|o| tick < o.expires && !dead[o.from as usize] && !dead[o.to as usize]);
+    st.diplomacy
+        .pacts
+        .retain(|p| !dead[p.a as usize] && !dead[p.b as usize]);
+    st.diplomacy
+        .offers
+        .retain(|o| tick < o.expires && !dead[o.from as usize] && !dead[o.to as usize]);
 }
 
 /// Yapay zekâ ülkeleri insan oyunculara pakt / ittifak teklif eder (oyuncu başına tek bekleyen teklif).
@@ -416,10 +494,17 @@ pub fn ai_offers(st: &mut GameState, data: &GameData, humans: &[u16], events: &m
         }
         let mut best: Option<(i32, u16, PactKind)> = None;
         for c in 0..n {
-            if c == h || humans.contains(&c) || st.countries[c as usize].capitulated || opposed(st, h, c) {
+            if c == h
+                || humans.contains(&c)
+                || st.countries[c as usize].capitulated
+                || opposed(st, h, c)
+            {
                 continue;
             }
-            for (action, kind) in [(DiploAction::Alliance, PactKind::Alliance), (DiploAction::NonAggression, PactKind::NonAggression)] {
+            for (action, kind) in [
+                (DiploAction::Alliance, PactKind::Alliance),
+                (DiploAction::NonAggression, PactKind::NonAggression),
+            ] {
                 if blocked_ignoring_cost(st, data, h, c, action) {
                     continue;
                 }
@@ -437,8 +522,17 @@ pub fn ai_offers(st: &mut GameState, data: &GameData, humans: &[u16], events: &m
             }
         }
         if let Some((_, c, kind)) = best {
-            st.diplomacy.offers.push(Offer { from: c, to: h, kind, expires: st.tick + OFFER_VALID_DAYS * 24 });
-            events.push(GameEvent::OfferReceived { from: c, to: h, kind });
+            st.diplomacy.offers.push(Offer {
+                from: c,
+                to: h,
+                kind,
+                expires: st.tick + OFFER_VALID_DAYS * 24,
+            });
+            events.push(GameEvent::OfferReceived {
+                from: c,
+                to: h,
+                kind,
+            });
         }
     }
 }
@@ -449,7 +543,11 @@ const AI_MAX_PACTS: usize = 3;
 const AI_PACT_TRIES: usize = 3;
 
 fn pact_count(st: &GameState, c: u16) -> usize {
-    st.diplomacy.pacts.iter().filter(|p| p.a == c || p.b == c).count()
+    st.diplomacy
+        .pacts
+        .iter()
+        .filter(|p| p.a == c || p.b == c)
+        .count()
 }
 
 /// Yapay zekâ ülkeleri kendi aralarında diplomasi yapar: ittifak, saldırmazlık paktı, küçük
@@ -465,12 +563,23 @@ pub fn ai_pacts(st: &mut GameState, data: &GameData, humans: &[u16], events: &mu
         .diplomacy
         .pacts
         .iter()
-        .filter(|p| p.kind == PactKind::NonAggression && ai(st, p.a) && ai(st, p.b) && rel(st, p.a, p.b) <= -60)
+        .filter(|p| {
+            p.kind == PactKind::NonAggression
+                && ai(st, p.a)
+                && ai(st, p.b)
+                && rel(st, p.a, p.b) <= -60
+        })
         .map(|p| (p.a, p.b))
         .collect();
     for (a, b) in broken {
-        st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && p.a == a && p.b == b));
-        events.push(GameEvent::PactBroken { a, b, kind: PactKind::NonAggression });
+        st.diplomacy
+            .pacts
+            .retain(|p| !(p.kind == PactKind::NonAggression && p.a == a && p.b == b));
+        events.push(GameEvent::PactBroken {
+            a,
+            b,
+            kind: PactKind::NonAggression,
+        });
     }
     for _ in 0..AI_PACT_TRIES {
         let a = (st.next_random() * n as f64) as u16 % n as u16;
@@ -478,18 +587,27 @@ pub fn ai_pacts(st: &mut GameState, data: &GameData, humans: &[u16], events: &mu
             continue;
         }
         // Adaylar: kara komşuları + blok ortakları
-        let mut cand: Vec<u16> = data.nav.as_ref().map(|nav| nav.neighbors[a as usize].clone()).unwrap_or_default();
+        let mut cand: Vec<u16> = data
+            .nav
+            .as_ref()
+            .map(|nav| nav.neighbors[a as usize].clone())
+            .unwrap_or_default();
         for &b in &data.country_blocs[a as usize] {
             cand.extend(data.blocs[b as usize].members.iter().copied());
         }
-        cand.retain(|&b| b != a && ai(st, b) && pact_count(st, b) < AI_MAX_PACTS && !opposed(st, a, b));
+        cand.retain(|&b| {
+            b != a && ai(st, b) && pact_count(st, b) < AI_MAX_PACTS && !opposed(st, a, b)
+        });
         cand.sort_unstable();
         cand.dedup();
         if cand.is_empty() {
             continue;
         }
         let b = cand[(st.next_random() * cand.len() as f64) as usize % cand.len()];
-        let neighbors = data.nav.as_ref().is_some_and(|nav| nav.neighbors[a as usize].contains(&b));
+        let neighbors = data
+            .nav
+            .as_ref()
+            .is_some_and(|nav| nav.neighbors[a as usize].contains(&b));
         let r = rel(st, a, b) as i32;
         let willing = |st: &GameState, action, margin: i32| {
             !blocked_ignoring_cost(st, data, a, b, action)
@@ -515,30 +633,80 @@ pub fn ai_pacts(st: &mut GameState, data: &GameData, humans: &[u16], events: &mu
                     && data.nav.as_ref().is_none_or(|nav| nav.neighbors[b as usize].contains(&c))
             });
         if willing(st, DiploAction::Alliance, 10) {
-            st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && ((p.a == a && p.b == b) || (p.a == b && p.b == a))));
-            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Alliance, since: tick });
+            st.diplomacy.pacts.retain(|p| {
+                !(p.kind == PactKind::NonAggression
+                    && ((p.a == a && p.b == b) || (p.a == b && p.b == a)))
+            });
+            st.diplomacy.pacts.push(Pact {
+                a,
+                b,
+                kind: PactKind::Alliance,
+                since: tick,
+            });
             add_rel(st, a, b, 10);
-            events.push(GameEvent::PactSigned { a, b, kind: PactKind::Alliance });
+            events.push(GameEvent::PactSigned {
+                a,
+                b,
+                kind: PactKind::Alliance,
+            });
         } else if guarantee {
-            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::Guarantee, since: tick });
+            st.diplomacy.pacts.push(Pact {
+                a,
+                b,
+                kind: PactKind::Guarantee,
+                since: tick,
+            });
             add_rel(st, a, b, 10);
-            events.push(GameEvent::PactSigned { a, b, kind: PactKind::Guarantee });
-        } else if neighbors && (-45..=30).contains(&r) && willing(st, DiploAction::NonAggression, 0) {
+            events.push(GameEvent::PactSigned {
+                a,
+                b,
+                kind: PactKind::Guarantee,
+            });
+        } else if neighbors && (-45..=30).contains(&r) && willing(st, DiploAction::NonAggression, 0)
+        {
             // Gergin ama düşman olmayan komşular birbirini güvenceye alır
-            st.diplomacy.pacts.push(Pact { a, b, kind: PactKind::NonAggression, since: tick });
+            st.diplomacy.pacts.push(Pact {
+                a,
+                b,
+                kind: PactKind::NonAggression,
+                since: tick,
+            });
             add_rel(st, a, b, 10);
-            events.push(GameEvent::PactSigned { a, b, kind: PactKind::NonAggression });
+            events.push(GameEvent::PactSigned {
+                a,
+                b,
+                kind: PactKind::NonAggression,
+            });
         }
     }
 }
 
-fn blocked_ignoring_cost(st: &GameState, data: &GameData, from: u16, to: u16, action: DiploAction) -> bool {
+fn blocked_ignoring_cost(
+    st: &GameState,
+    data: &GameData,
+    from: u16,
+    to: u16,
+    action: DiploAction,
+) -> bool {
     matches!(blocked(st, data, from, to, action), Some(w) if w != "noInfluence")
 }
 
 /// Oyuncunun yapay zekâ teklifine yanıtı.
-pub fn answer_offer(st: &mut GameState, to: u16, from: u16, accept: bool, events: &mut Vec<GameEvent>) {
-    let Some(i) = st.diplomacy.offers.iter().position(|o| o.to == to && o.from == from) else { return };
+pub fn answer_offer(
+    st: &mut GameState,
+    to: u16,
+    from: u16,
+    accept: bool,
+    events: &mut Vec<GameEvent>,
+) {
+    let Some(i) = st
+        .diplomacy
+        .offers
+        .iter()
+        .position(|o| o.to == to && o.from == from)
+    else {
+        return;
+    };
     let o = st.diplomacy.offers.remove(i);
     if !accept {
         add_rel(st, from, to, -5);
@@ -548,19 +716,46 @@ pub fn answer_offer(st: &mut GameState, to: u16, from: u16, accept: bool, events
         return;
     }
     if o.kind == PactKind::Alliance {
-        st.diplomacy.pacts.retain(|p| !(p.kind == PactKind::NonAggression && ((p.a == from && p.b == to) || (p.a == to && p.b == from))));
+        st.diplomacy.pacts.retain(|p| {
+            !(p.kind == PactKind::NonAggression
+                && ((p.a == from && p.b == to) || (p.a == to && p.b == from)))
+        });
     }
-    st.diplomacy.pacts.push(Pact { a: to, b: from, kind: o.kind, since: st.tick });
-    add_rel(st, from, to, if o.kind == PactKind::Alliance { 20 } else { 10 });
-    let action = if o.kind == PactKind::Alliance { DiploAction::Alliance } else { DiploAction::NonAggression };
-    events.push(GameEvent::DiploAccepted { from: to, to: from, action });
+    st.diplomacy.pacts.push(Pact {
+        a: to,
+        b: from,
+        kind: o.kind,
+        since: st.tick,
+    });
+    add_rel(
+        st,
+        from,
+        to,
+        if o.kind == PactKind::Alliance { 20 } else { 10 },
+    );
+    let action = if o.kind == PactKind::Alliance {
+        DiploAction::Alliance
+    } else {
+        DiploAction::NonAggression
+    };
+    events.push(GameEvent::DiploAccepted {
+        from: to,
+        to: from,
+        action,
+    });
 }
 
 /// Savaş başladığında: taraflar arasındaki paktlar ve gerekçe düşer.
 pub fn on_war(st: &mut GameState, a: u16, b: u16) {
-    st.diplomacy.pacts.retain(|p| !((p.a == a && p.b == b) || (p.a == b && p.b == a)));
-    st.diplomacy.improving.retain(|&(x, y)| !((x == a && y == b) || (x == b && y == a)));
-    st.diplomacy.justifications.retain(|j| !(j.country == a && j.target == b));
+    st.diplomacy
+        .pacts
+        .retain(|p| !((p.a == a && p.b == b) || (p.a == b && p.b == a)));
+    st.diplomacy
+        .improving
+        .retain(|&(x, y)| !((x == a && y == b) || (x == b && y == a)));
+    st.diplomacy
+        .justifications
+        .retain(|j| !(j.country == a && j.target == b));
 }
 
 // ------------------------------------------------------------------ arayüz görünümü
@@ -624,7 +819,11 @@ fn pacts_of(st: &GameState, c: u16) -> Vec<PactView> {
         .pacts
         .iter()
         .filter(|p| p.a == c || p.b == c)
-        .map(|p| PactView { other: if p.a == c { p.b } else { p.a }, kind: p.kind, outgoing: p.a == c })
+        .map(|p| PactView {
+            other: if p.a == c { p.b } else { p.a },
+            kind: p.kind,
+            outgoing: p.a == c,
+        })
         .collect()
 }
 
@@ -639,23 +838,47 @@ pub fn view(st: &GameState, data: &GameData, player: u16, target: u16) -> Option
     let ally = has_pact(st, player, target, PactKind::Alliance);
     let guar = has_pact(st, player, target, PactKind::Guarantee);
     let list = [
-        if improving { A::StopImproving } else { A::ImproveRelations },
+        if improving {
+            A::StopImproving
+        } else {
+            A::ImproveRelations
+        },
         A::SendAid,
-        if nap { A::CancelNonAggression } else { A::NonAggression },
+        if nap {
+            A::CancelNonAggression
+        } else {
+            A::NonAggression
+        },
         if ally { A::LeaveAlliance } else { A::Alliance },
-        if guar { A::RevokeGuarantee } else { A::Guarantee },
-        if crate::escalation::has_sanction(st, player, target) { A::LiftSanction } else { A::Sanction },
+        if guar {
+            A::RevokeGuarantee
+        } else {
+            A::Guarantee
+        },
+        if crate::escalation::has_sanction(st, player, target) {
+            A::LiftSanction
+        } else {
+            A::Sanction
+        },
         A::SendArms,
         A::JustifyWar,
     ];
     Some(DiploView {
-        influence: st.diplomacy.influence.get(player as usize).copied().unwrap_or(0.0),
+        influence: st
+            .diplomacy
+            .influence
+            .get(player as usize)
+            .copied()
+            .unwrap_or(0.0),
         influence_per_day: influence_income(st, player),
         relation: rel(st, player, target),
         at_war: opposed(st, player, target),
         bloc_ally: data.military_allies[player as usize * n + target as usize],
         improving,
-        pacts: pacts_of(st, player).into_iter().filter(|p| p.other == target).collect(),
+        pacts: pacts_of(st, player)
+            .into_iter()
+            .filter(|p| p.other == target)
+            .collect(),
         justification: st
             .diplomacy
             .justifications
@@ -703,24 +926,48 @@ pub fn overview(st: &GameState, player: u16) -> Option<DiploOverview> {
         return None;
     }
     Some(DiploOverview {
-        influence: st.diplomacy.influence.get(player as usize).copied().unwrap_or(0.0),
+        influence: st
+            .diplomacy
+            .influence
+            .get(player as usize)
+            .copied()
+            .unwrap_or(0.0),
         influence_per_day: influence_income(st, player),
         pacts: pacts_of(st, player),
-        improving: st.diplomacy.improving.iter().filter(|p| p.0 == player).map(|p| p.1).collect(),
-        justifications: st.diplomacy.justifications.iter().filter(|j| j.country == player).map(|j| just_view(st, j)).collect(),
+        improving: st
+            .diplomacy
+            .improving
+            .iter()
+            .filter(|p| p.0 == player)
+            .map(|p| p.1)
+            .collect(),
+        justifications: st
+            .diplomacy
+            .justifications
+            .iter()
+            .filter(|j| j.country == player)
+            .map(|j| just_view(st, j))
+            .collect(),
         offers: st
             .diplomacy
             .offers
             .iter()
             .filter(|o| o.to == player)
-            .map(|o| OfferView { from: o.from, kind: o.kind, days_left: o.expires.saturating_sub(st.tick).div_ceil(24) })
+            .map(|o| OfferView {
+                from: o.from,
+                kind: o.kind,
+                days_left: o.expires.saturating_sub(st.tick).div_ceil(24),
+            })
             .collect(),
         threats: st
             .diplomacy
             .justifications
             .iter()
             .filter(|j| j.target == player)
-            .map(|j| JustView { target: j.country, ..just_view(st, j) })
+            .map(|j| JustView {
+                target: j.country,
+                ..just_view(st, j)
+            })
             .collect(),
     })
 }
@@ -739,22 +986,47 @@ mod tests {
         s.step();
         // AAA–BBB düşman (−90): saldırmazlık reddedilir, gerekçe 15 günde hazır olur.
         let v = s.diplomacy(0, 1).unwrap();
-        let nap = v.actions.iter().find(|a| a.action == DiploAction::NonAggression).unwrap();
+        let nap = v
+            .actions
+            .iter()
+            .find(|a| a.action == DiploAction::NonAggression)
+            .unwrap();
         assert!(nap.eval.as_ref().unwrap().score < 0);
         assert_eq!(v.justify_days, 15);
-        s.queue(Command::Diplo { country: 0, target: 1, action: DiploAction::NonAggression });
-        s.queue(Command::Diplo { country: 0, target: 1, action: DiploAction::JustifyWar });
+        s.queue(Command::Diplo {
+            country: 0,
+            target: 1,
+            action: DiploAction::NonAggression,
+        });
+        s.queue(Command::Diplo {
+            country: 0,
+            target: 1,
+            action: DiploAction::JustifyWar,
+        });
         s.step();
-        assert!(s.take_events().iter().any(|e| matches!(e, GameEvent::DiploRejected { .. })));
+        assert!(
+            s.take_events()
+                .iter()
+                .any(|e| matches!(e, GameEvent::DiploRejected { .. }))
+        );
         assert!(!has_casus_belli(&s.state, 0, 1));
         let stab = s.state.countries[0].stability;
         for _ in 0..24 * 16 {
             s.step();
         }
         assert!(has_casus_belli(&s.state, 0, 1));
-        assert!(s.take_events().iter().any(|e| matches!(e, GameEvent::JustificationReady { country: 0, target: 1 })));
+        assert!(s.take_events().iter().any(|e| matches!(
+            e,
+            GameEvent::JustificationReady {
+                country: 0,
+                target: 1
+            }
+        )));
         // Gerekçeli savaş: istikrar cezası yok (günlük sapma dışında)
-        s.queue(Command::DeclareWar { country: 0, target: 1 });
+        s.queue(Command::DeclareWar {
+            country: 0,
+            target: 1,
+        });
         s.step();
         assert!(s.at_war(0, 1));
         assert!(s.state.countries[0].stability > stab - 0.05);

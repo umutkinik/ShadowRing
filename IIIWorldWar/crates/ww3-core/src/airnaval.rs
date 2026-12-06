@@ -40,15 +40,28 @@ fn at_war(m: &[bool], n: usize, a: u16, b: u16) -> bool {
 }
 
 /// Birliğin hava görevi: oyuncu orduları ayarına uyar; yapay zekâ duruma göre seçer.
-pub fn mission_of(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool], humans: &[u16], u: &Unit) -> AirMission {
+pub fn mission_of(
+    st: &GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    m: &[bool],
+    humans: &[u16],
+    u: &Unit,
+) -> AirMission {
     if humans.contains(&u.owner) && !st.auto_command.contains(&u.owner) {
-        return st.armies.iter().find(|a| a.owner == u.owner && a.id == u.army).map(|a| a.mission).unwrap_or_default();
+        return st
+            .armies
+            .iter()
+            .find(|a| a.owner == u.owner && a.id == u.army)
+            .map(|a| a.mission)
+            .unwrap_or_default();
     }
     let n = data.len();
-    let enemy_air = st
-        .units
-        .iter()
-        .any(|e| e.kind == UnitKind::AirWing && at_war(m, n, u.owner, e.owner) && nav.distance(u.cell, e.cell) <= AIR_RANGE_CELLS);
+    let enemy_air = st.units.iter().any(|e| {
+        e.kind == UnitKind::AirWing
+            && at_war(m, n, u.owner, e.owner)
+            && nav.distance(u.cell, e.cell) <= AIR_RANGE_CELLS
+    });
     if enemy_air && u.id % 2 == 0 {
         AirMission::Superiority
     } else if u.id % 3 == 0 {
@@ -59,7 +72,14 @@ pub fn mission_of(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool], hu
 }
 
 /// Günlük hava harekâtı.
-pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool], humans: &[u16], events: &mut Vec<GameEvent>) {
+pub fn air_daily(
+    st: &mut GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    m: &[bool],
+    humans: &[u16],
+    events: &mut Vec<GameEvent>,
+) {
     let n = data.len();
     let wings: Vec<(usize, AirMission)> = st
         .units
@@ -79,12 +99,23 @@ pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool],
                     .units
                     .iter()
                     .enumerate()
-                    .filter(|(_, e)| e.kind == UnitKind::AirWing && e.strength > 0.05 && at_war(m, n, owner, e.owner))
+                    .filter(|(_, e)| {
+                        e.kind == UnitKind::AirWing
+                            && e.strength > 0.05
+                            && at_war(m, n, owner, e.owner)
+                    })
                     .filter(|(_, e)| nav.distance(cell, e.cell) <= AIR_RANGE_CELLS)
-                    .min_by(|a, b| nav.distance(cell, a.1.cell).total_cmp(&nav.distance(cell, b.1.cell)).then(a.1.id.cmp(&b.1.id)))
+                    .min_by(|a, b| {
+                        nav.distance(cell, a.1.cell)
+                            .total_cmp(&nav.distance(cell, b.1.cell))
+                            .then(a.1.id.cmp(&b.1.id))
+                    })
                     .map(|(j, _)| j);
                 if let Some(j) = foe {
-                    let (mine, theirs) = (st.units[i].strength * (1.0 + st.units[i].experience), st.units[j].strength);
+                    let (mine, theirs) = (
+                        st.units[i].strength * (1.0 + st.units[i].experience),
+                        st.units[j].strength,
+                    );
                     // Avcı görevindeki kanat üstün: daha çok vurur, daha az kaybeder
                     st.units[j].strength = (st.units[j].strength - 0.06 * mine).max(0.0);
                     st.units[j].org = (st.units[j].org - 0.15).max(0.0);
@@ -98,24 +129,42 @@ pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool],
                     .cities
                     .iter()
                     .enumerate()
-                    .filter(|(_, c)| at_war(m, n, owner, c.country) && st.controller[c.cell as usize] == c.country + 1)
+                    .filter(|(_, c)| {
+                        at_war(m, n, owner, c.country)
+                            && st.controller[c.cell as usize] == c.country + 1
+                    })
                     .filter(|(_, c)| nav.distance(cell, c.cell) <= AIR_RANGE_CELLS)
                     .max_by(|a, b| {
-                        a.1.vp.cmp(&b.1.vp).then(nav.distance(cell, b.1.cell).total_cmp(&nav.distance(cell, a.1.cell))).then(b.0.cmp(&a.0))
+                        a.1.vp
+                            .cmp(&b.1.vp)
+                            .then(
+                                nav.distance(cell, b.1.cell)
+                                    .total_cmp(&nav.distance(cell, a.1.cell)),
+                            )
+                            .then(b.0.cmp(&a.0))
                     })
                     .map(|(_, c)| (c.country, c.cell));
-                let Some((victim, city_cell)) = target else { continue };
+                let Some((victim, city_cell)) = target else {
+                    continue;
+                };
                 let ad = st.countries[victim as usize].equipment.air_defense as f32;
-                let adf = ((ad / (ad + 600.0)).min(0.6) + crate::research::intercept_bonus(&st.countries[victim as usize])).min(0.85);
+                let adf = ((ad / (ad + 600.0)).min(0.6)
+                    + crate::research::intercept_bonus(&st.countries[victim as usize]))
+                .min(0.85);
                 let interceptors = st
                     .units
                     .iter()
-                    .filter(|e| e.kind == UnitKind::AirWing && e.strength > 0.2 && at_war(m, n, owner, e.owner))
+                    .filter(|e| {
+                        e.kind == UnitKind::AirWing
+                            && e.strength > 0.2
+                            && at_war(m, n, owner, e.owner)
+                    })
                     .filter(|e| nav.distance(e.cell, city_cell) <= AIR_RANGE_CELLS)
                     .count()
                     .min(3) as f32;
                 let power = st.units[i].strength * (1.0 - adf) / (1.0 + 0.5 * interceptors);
-                st.units[i].strength = (st.units[i].strength - (0.015 + adf * 0.05 + 0.025 * interceptors)).max(0.0);
+                st.units[i].strength =
+                    (st.units[i].strength - (0.015 + adf * 0.05 + 0.025 * interceptors)).max(0.0);
                 let c = &mut st.countries[victim as usize];
                 let destroyed = 0.06 * power as f64;
                 // Önce askeri sanayi, sonra sivil
@@ -125,7 +174,11 @@ pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool],
                 c.stability = (c.stability - 0.0015 * power as f64).max(0.0);
                 c.war_weariness = (c.war_weariness + 0.001 * power as f64).min(1.0);
                 // Olay: biriken yıkım bir fabrikayı geçince duyurulur
-                let acc = match st.raid_acc.iter_mut().find(|r| r.0 == owner && r.1 == victim) {
+                let acc = match st
+                    .raid_acc
+                    .iter_mut()
+                    .find(|r| r.0 == owner && r.1 == victim)
+                {
                     Some(r) => r,
                     None => {
                         st.raid_acc.push((owner, victim, 0.0));
@@ -136,7 +189,12 @@ pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool],
                 if acc.2 >= 1.0 {
                     let factories = acc.2;
                     acc.2 = 0.0;
-                    events.push(GameEvent::AirRaid { by: owner, target: victim, cell: city_cell, factories });
+                    events.push(GameEvent::AirRaid {
+                        by: owner,
+                        target: victim,
+                        cell: city_cell,
+                        factories,
+                    });
                 }
             }
         }
@@ -146,7 +204,11 @@ pub fn air_daily(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool],
 /// Ülke başına abluka oranı (0..1): önünde düşman filosu olup dost filo olmayan limanların payı.
 pub fn blockade(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool]) -> Vec<f32> {
     let n = data.len();
-    let fleets: Vec<&Unit> = st.units.iter().filter(|u| u.kind == UnitKind::Fleet && u.strength > 0.1).collect();
+    let fleets: Vec<&Unit> = st
+        .units
+        .iter()
+        .filter(|u| u.kind == UnitKind::Fleet && u.strength > 0.1)
+        .collect();
     let mut out = vec![0.0; n];
     if fleets.is_empty() {
         return out;
@@ -154,7 +216,10 @@ pub fn blockade(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool]) -> V
     #[allow(clippy::needless_range_loop)] // aynı indeksle birden çok dizi
     for c in 0..n {
         let ports = &nav.ports[c];
-        if ports.is_empty() || st.countries[c].capitulated || !(0..n as u16).any(|e| at_war(m, n, c as u16, e)) {
+        if ports.is_empty()
+            || st.countries[c].capitulated
+            || !(0..n as u16).any(|e| at_war(m, n, c as u16, e))
+        {
             continue;
         }
         // Büyük kıyılarda her 4 limandan biri örneklenir (maliyet)
@@ -184,7 +249,12 @@ pub fn blockade(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool]) -> V
 }
 
 /// Ablukanın günlük ekonomik etkisi + eşik geçişinde olay.
-pub fn apply_blockade(st: &mut GameState, shares: &[f32], previous: &[f32], events: &mut Vec<GameEvent>) {
+pub fn apply_blockade(
+    st: &mut GameState,
+    shares: &[f32],
+    previous: &[f32],
+    events: &mut Vec<GameEvent>,
+) {
     for (c, &b) in shares.iter().enumerate() {
         if b <= 0.0 {
             continue;
@@ -193,7 +263,10 @@ pub fn apply_blockade(st: &mut GameState, shares: &[f32], previous: &[f32], even
         k.gdp *= 1.0 - b as f64 * BLOCKADE_GDP_DRAG / 365.0;
         k.treasury -= k.budget.tax_income * b as f64 * BLOCKADE_REVENUE_LOSS;
         if b >= 0.3 && previous.get(c).copied().unwrap_or(0.0) < 0.3 {
-            events.push(GameEvent::Blockade { country: c as u16, share: b });
+            events.push(GameEvent::Blockade {
+                country: c as u16,
+                share: b,
+            });
         }
     }
 }
@@ -203,7 +276,14 @@ fn coastal(nav: &NavGrid, cell: u32) -> bool {
 }
 
 /// Çıkarma mümkün mü? Mümkünse nakil süresi (gün); değilse neden (i18n anahtarı).
-pub fn landing_days(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool], u: &Unit, goal: u32) -> Result<u32, &'static str> {
+pub fn landing_days(
+    st: &GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    m: &[bool],
+    u: &Unit,
+    goal: u32,
+) -> Result<u32, &'static str> {
     let n = data.len();
     if u.kind.domain() != Domain::Land {
         return Err("noRoute");
@@ -212,18 +292,31 @@ pub fn landing_days(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool], 
         return Err("notCoastal");
     }
     let ctrl = st.controller[goal as usize];
-    if ctrl == 0 || !(ctrl - 1 == u.owner || allied(data, st, u.owner, ctrl - 1) || at_war(m, n, u.owner, ctrl - 1)) {
+    if ctrl == 0
+        || !(ctrl - 1 == u.owner
+            || allied(data, st, u.owner, ctrl - 1)
+            || at_war(m, n, u.owner, ctrl - 1))
+    {
         return Err("notAtWar");
     }
     // Yükleme: birlik kıyıya yakın olmalı
-    if !nav.cells_within(u.cell, EMBARK_RANGE).any(|c| !nav.is_land(c)) {
+    if !nav
+        .cells_within(u.cell, EMBARK_RANGE)
+        .any(|c| !nav.is_land(c))
+    {
         return Err("notNearCoast");
     }
     // Hedef yakınında donanma üstünlüğü
     let (mut own, mut foe) = (0.0f32, 0.0f32);
     let mut fleets = 0usize;
-    for f in st.units.iter().filter(|f| f.kind == UnitKind::Fleet && nav.distance(f.cell, goal) <= LANDING_FLEET_RANGE) {
-        if f.owner == u.owner || (allied(data, st, u.owner, f.owner) && !at_war(m, n, u.owner, f.owner)) {
+    for f in st
+        .units
+        .iter()
+        .filter(|f| f.kind == UnitKind::Fleet && nav.distance(f.cell, goal) <= LANDING_FLEET_RANGE)
+    {
+        if f.owner == u.owner
+            || (allied(data, st, u.owner, f.owner) && !at_war(m, n, u.owner, f.owner))
+        {
             own += f.strength;
             fleets += (f.owner == u.owner) as usize;
         } else if at_war(m, n, u.owner, f.owner) {
@@ -236,7 +329,11 @@ pub fn landing_days(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool], 
     if foe >= own {
         return Err("noSeaControl");
     }
-    let afloat = st.transits.iter().filter(|t| t.unit.owner == u.owner).count();
+    let afloat = st
+        .transits
+        .iter()
+        .filter(|t| t.unit.owner == u.owner)
+        .count();
     if afloat >= fleets * UNITS_PER_FLEET {
         return Err("noCapacity");
     }
@@ -244,32 +341,56 @@ pub fn landing_days(st: &GameState, data: &GameData, nav: &NavGrid, m: &[bool], 
 }
 
 /// Birliği denize bindir. Döner: nakil süresi (gün).
-pub fn embark(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool], unit_id: u32, goal: u32) -> Result<u32, &'static str> {
-    let Some(i) = st.units.iter().position(|u| u.id == unit_id) else { return Err("noRoute") };
+pub fn embark(
+    st: &mut GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    m: &[bool],
+    unit_id: u32,
+    goal: u32,
+) -> Result<u32, &'static str> {
+    let Some(i) = st.units.iter().position(|u| u.id == unit_id) else {
+        return Err("noRoute");
+    };
     let days = landing_days(st, data, nav, m, &st.units[i], goal)?;
     let mut unit = st.units.remove(i);
     unit.path.clear();
     unit.engaged = None;
     unit.progress = 0.0;
     let origin = unit.cell;
-    st.transits.push(Transit { unit, origin, target: goal, arrive: st.tick + days * 24 });
+    st.transits.push(Transit {
+        unit,
+        origin,
+        target: goal,
+        arrive: st.tick + days * 24,
+    });
     Ok(days)
 }
 
 /// Varış zamanı gelen nakilleri karaya çıkar.
-pub fn land_transits(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bool], events: &mut Vec<GameEvent>) {
+pub fn land_transits(
+    st: &mut GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    m: &[bool],
+    events: &mut Vec<GameEvent>,
+) {
     if !st.transits.iter().any(|t| st.tick >= t.arrive) {
         return;
     }
     let n = data.len();
     let tick = st.tick;
-    let (due, rest): (Vec<Transit>, Vec<Transit>) = std::mem::take(&mut st.transits).into_iter().partition(|t| tick >= t.arrive);
+    let (due, rest): (Vec<Transit>, Vec<Transit>) = std::mem::take(&mut st.transits)
+        .into_iter()
+        .partition(|t| tick >= t.arrive);
     st.transits = rest;
     for t in due {
         let mut u = t.unit;
         let owner = u.owner;
         let enemy_in = |st: &GameState, c: u32| {
-            st.units.iter().any(|e| e.cell == c && e.kind.domain() == Domain::Land && at_war(m, n, owner, e.owner))
+            st.units.iter().any(|e| {
+                e.cell == c && e.kind.domain() == Domain::Land && at_war(m, n, owner, e.owner)
+            })
         };
         // Hedef savunuluyorsa yakındaki boş bir kıyı hücresine çık
         let spot = std::iter::once(t.target)
@@ -277,7 +398,10 @@ pub fn land_transits(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bo
             .filter(|&c| nav.is_land(c) && coastal(nav, c) && !enemy_in(st, c))
             .find(|&c| {
                 let k = st.controller[c as usize];
-                k != 0 && (k - 1 == owner || allied(data, st, owner, k - 1) || at_war(m, n, owner, k - 1))
+                k != 0
+                    && (k - 1 == owner
+                        || allied(data, st, owner, k - 1)
+                        || at_war(m, n, owner, k - 1))
             });
         match spot {
             Some(cell) => {
@@ -286,11 +410,19 @@ pub fn land_transits(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bo
                 let k = st.controller[cell as usize];
                 if k != owner + 1 && at_war(m, n, owner, k - 1) {
                     let home = nav.home[cell as usize];
-                    st.controller[cell as usize] = if home != 0 && home != k && allied(data, st, owner, home - 1) { home } else { owner + 1 };
+                    st.controller[cell as usize] =
+                        if home != 0 && home != k && allied(data, st, owner, home - 1) {
+                            home
+                        } else {
+                            owner + 1
+                        };
                     st.control_rev = st.control_rev.wrapping_add(1);
                 }
                 st.units.push(u);
-                events.push(GameEvent::Landing { country: owner, cell });
+                events.push(GameEvent::Landing {
+                    country: owner,
+                    cell,
+                });
             }
             None => {
                 // Sahil tutulmuş: kayıpla geri dön
@@ -298,7 +430,10 @@ pub fn land_transits(st: &mut GameState, data: &GameData, nav: &NavGrid, m: &[bo
                 u.strength *= 0.8;
                 u.org *= 0.3;
                 st.units.push(u);
-                events.push(GameEvent::LandingFailed { country: owner, cell: t.target });
+                events.push(GameEvent::LandingFailed {
+                    country: owner,
+                    cell: t.target,
+                });
             }
         }
     }

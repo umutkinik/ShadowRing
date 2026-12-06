@@ -43,13 +43,22 @@ impl WasmSim {
         cities_json: &str,
     ) -> Result<WasmSim, JsError> {
         let meta: Vec<CountryMeta> = serde_json::from_str(meta_json).map_err(js_err)?;
-        if ids.len() != (id_width * id_height) as usize || terrain.len() != (NAV_W * NAV_H) as usize {
+        if ids.len() != (id_width * id_height) as usize || terrain.len() != (NAV_W * NAV_H) as usize
+        {
             return Err(JsError::new("ID raster / terrain.bin boyutu hatalı"));
         }
         let nav = NavGrid::build(ids, id_width, id_height, terrain, NAV_W, NAV_H, &meta);
-        let data = GameData::build(meta, countries_json, blocs_json, &[]).map_err(js_err)?.with_nav(nav);
-        let data = if cities_json.is_empty() { data } else { data.with_cities(cities_json).map_err(js_err)? };
-        Ok(Self { sim: Simulation::new_game(Arc::new(data)) })
+        let data = GameData::build(meta, countries_json, blocs_json, &[])
+            .map_err(js_err)?
+            .with_nav(nav);
+        let data = if cities_json.is_empty() {
+            data
+        } else {
+            data.with_cities(cities_json).map_err(js_err)?
+        };
+        Ok(Self {
+            sim: Simulation::new_game(Arc::new(data)),
+        })
     }
 
     /// Yeni oyun (aynı verilerle).
@@ -107,7 +116,11 @@ impl WasmSim {
     #[wasm_bindgen(js_name = takeEvents)]
     pub fn take_events(&mut self) -> Vec<u8> {
         let ev = self.sim.take_events();
-        if ev.is_empty() { Vec::new() } else { snapshot::encode_events(&ev) }
+        if ev.is_empty() {
+            Vec::new()
+        } else {
+            snapshot::encode_events(&ev)
+        }
     }
 
     /// JSON komut (bkz. `Command`), örn. `{"type":"setTaxRate","country":3,"rate":0.2}`.
@@ -119,7 +132,10 @@ impl WasmSim {
 
     /// Ülke ayrıntısı (JSON) ya da boş dize.
     pub fn detail(&self, index: u32) -> String {
-        self.sim.detail(index as usize).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
+        self.sim
+            .detail(index as usize)
+            .and_then(|d| serde_json::to_string(&d).ok())
+            .unwrap_or_default()
     }
 
     /// Oyuncunun savaş özeti (JSON dizi).
@@ -130,7 +146,10 @@ impl WasmSim {
 
     /// Diplomasi ekranı (JSON) ya da boş dize.
     pub fn diplomacy(&self, player: u32, target: u32) -> String {
-        self.sim.diplomacy(player as u16, target as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
+        self.sim
+            .diplomacy(player as u16, target as u16)
+            .and_then(|d| serde_json::to_string(&d).ok())
+            .unwrap_or_default()
     }
 
     #[wasm_bindgen(js_name = nuclearPreview)]
@@ -140,17 +159,27 @@ impl WasmSim {
 
     /// Oyuncu hedefleri (JSON) ya da boş dize.
     pub fn objectives(&self, player: u32) -> String {
-        self.sim.objectives(player as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
+        self.sim
+            .objectives(player as u16)
+            .and_then(|d| serde_json::to_string(&d).ok())
+            .unwrap_or_default()
     }
 
     #[wasm_bindgen(js_name = diplomacyOverview)]
     pub fn diplomacy_overview(&self, player: u32) -> String {
-        self.sim.diplomacy_overview(player as u16).and_then(|d| serde_json::to_string(&d).ok()).unwrap_or_default()
+        self.sim
+            .diplomacy_overview(player as u16)
+            .and_then(|d| serde_json::to_string(&d).ok())
+            .unwrap_or_default()
     }
 
     /// İlişki satırı (i8 → u8 olarak; JS tarafında Int8Array ile okunur).
     pub fn relations(&self, index: u32) -> Vec<u8> {
-        self.sim.relations_row(index as usize).into_iter().map(|v| v as u8).collect()
+        self.sim
+            .relations_row(index as usize)
+            .into_iter()
+            .map(|v| v as u8)
+            .collect()
     }
 
     pub fn save(&self, name: &str, now_ms: f64) -> Result<Vec<u8>, JsError> {

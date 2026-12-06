@@ -16,23 +16,36 @@ fn steam_redist() {
         "windows" => ("win64", "steam_api64.dll"),
         _ => ("linux64", "libsteam_api.so"),
     };
-    let home = env::var_os("CARGO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").or_else(|| env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join(".cargo")));
+    let home = env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| {
+        env::var_os("HOME")
+            .or_else(|| env::var_os("USERPROFILE"))
+            .map(|h| PathBuf::from(h).join(".cargo"))
+    });
     let found = home.and_then(|h| {
         let mut hits: Vec<PathBuf> = fs::read_dir(h.join("registry/src"))
             .ok()?
             .flatten()
             .flat_map(|reg| fs::read_dir(reg.path()).into_iter().flatten().flatten())
-            .filter(|e| e.file_name().to_string_lossy().starts_with("steamworks-sys-"))
-            .map(|e| e.path().join("lib/steam/redistributable_bin").join(dir).join(file))
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("steamworks-sys-")
+            })
+            .map(|e| {
+                e.path()
+                    .join("lib/steam/redistributable_bin")
+                    .join(dir)
+                    .join(file)
+            })
             .filter(|p| p.exists())
             .collect();
         hits.sort();
         hits.pop()
     });
     let Some(src) = found else {
-        println!("cargo:warning=Steam kitaplığı ({file}) bulunamadı; ikilinin yanına elle kopyalayın");
+        println!(
+            "cargo:warning=Steam kitaplığı ({file}) bulunamadı; ikilinin yanına elle kopyalayın"
+        );
         return;
     };
     // Paketleme (tauri.steam.*.conf.json bu yolu kullanır)
@@ -40,7 +53,10 @@ fn steam_redist() {
     let _ = fs::create_dir_all(&redist);
     let _ = fs::copy(&src, redist.join(file));
     // Geliştirme: target/<profil>/ (OUT_DIR = target/<profil>/build/<paket>/out)
-    if let Some(profile_dir) = PathBuf::from(env::var("OUT_DIR").unwrap()).ancestors().nth(3) {
+    if let Some(profile_dir) = PathBuf::from(env::var("OUT_DIR").unwrap())
+        .ancestors()
+        .nth(3)
+    {
         let _ = fs::copy(&src, profile_dir.join(file));
     }
     match os.as_str() {

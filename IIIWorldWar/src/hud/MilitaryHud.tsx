@@ -58,6 +58,14 @@ export function UnitPanel() {
       <div className="flex items-center justify-between">
         <span className="hud-title text-base">{t('units.selected', { n: rows.length })}</span>
         <div className="flex gap-1">
+          <button
+            className="hud-btn !px-2 text-xs"
+            title={t('units.resupplyHint')}
+            data-testid="unit-resupply"
+            onClick={() => sim.resupplySelected()}
+          >
+            {t('units.resupply')}
+          </button>
           <button className="hud-btn !px-2 text-xs" onClick={() => sim.stopSelected()}>
             {t('units.stop')}
           </button>

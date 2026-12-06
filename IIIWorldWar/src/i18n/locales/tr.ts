@@ -684,4 +684,8 @@ export const tr: Messages = {
   'evt.spyScandal.0.fx': "İstikrar +%2, {b} ile ilişki −15.",
   'evt.spyScandal.1': "Koz olarak sakla",
   'evt.spyScandal.1.fx': "Nüfuz +10.",
+  'units.resupply': "İkmale çek",
+  'units.resupplyHint': "En yakın iyi ikmalli bölgeye çek",
+  'order.fail.alreadySupplied': "Bu birlikler zaten iyi ikmal alıyor (ya da ulaşılabilir ikmalli bölge yok).",
+  'mode.act.resupplyLow': "İkmale gönder",
 };

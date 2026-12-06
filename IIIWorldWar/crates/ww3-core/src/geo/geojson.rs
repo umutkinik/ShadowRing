@@ -29,7 +29,11 @@ impl Feature {
         self.properties
             .get(key)
             .and_then(Value::as_object)
-            .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
+            .map(|o| {
+                o.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -94,13 +98,18 @@ pub fn parse_feature_collection(bytes: &[u8]) -> Result<Vec<Feature>, GeoJsonErr
         let Some(geom) = f.geometry else { continue };
         let bad = |reason: String| GeoJsonError::BadGeometry { index, reason };
         let polygons = match geom.kind.as_str() {
-            "Polygon" => vec![serde_json::from_value::<Vec<Vec<[f64; 2]>>>(geom.coordinates)
-                .map_err(|e| bad(e.to_string()))?],
+            "Polygon" => vec![
+                serde_json::from_value::<Vec<Vec<[f64; 2]>>>(geom.coordinates)
+                    .map_err(|e| bad(e.to_string()))?,
+            ],
             "MultiPolygon" => serde_json::from_value::<Vec<Vec<Vec<[f64; 2]>>>>(geom.coordinates)
                 .map_err(|e| bad(e.to_string()))?,
             _ => continue,
         };
-        out.push(Feature { properties: f.properties.unwrap_or_default(), polygons });
+        out.push(Feature {
+            properties: f.properties.unwrap_or_default(),
+            polygons,
+        });
     }
     Ok(out)
 }

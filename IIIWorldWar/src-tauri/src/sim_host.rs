@@ -165,7 +165,11 @@ fn run(inner: Arc<(Mutex<Inner>, Condvar)>) {
             let due = now.duration_since(last).as_secs_f64() * g.speed.ticks_per_second() + carry;
             last = now;
             let ticks = (due.floor() as u32).min(MAX_CATCHUP_TICKS);
-            carry = if ticks == MAX_CATCHUP_TICKS { 0.0 } else { due - ticks as f64 };
+            carry = if ticks == MAX_CATCHUP_TICKS {
+                0.0
+            } else {
+                due - ticks as f64
+            };
             if let Some(sim) = g.sim.as_mut() {
                 for _ in 0..ticks {
                     sim.step();
@@ -193,7 +197,10 @@ const UNITS_INTERVAL: Duration = Duration::from_millis(80);
 const LAYERS_INTERVAL: Duration = Duration::from_millis(500);
 
 fn send(g: &mut Inner, bytes: Vec<u8>) -> bool {
-    let ok = g.channel.as_ref().is_some_and(|ch| ch.send(InvokeResponseBody::Raw(bytes)).is_ok());
+    let ok = g
+        .channel
+        .as_ref()
+        .is_some_and(|ch| ch.send(InvokeResponseBody::Raw(bytes)).is_ok());
     if !ok {
         // Ön yüz yeniden yüklendi / pencere kapandı: abonelik düşer, yeni abonelik bekle.
         g.channel = None;
@@ -211,7 +218,11 @@ fn emit(g: &mut Inner) {
         let sim = g.sim.as_ref().unwrap();
         let full = g.force_full || sim.revision() != g.sent_revision;
         let changed = full || sim.state.tick != g.sent_tick || flags != g.sent_flags;
-        (changed.then(|| snapshot::encode(sim, g.speed, g.paused, full)), sim.state.tick, sim.revision())
+        (
+            changed.then(|| snapshot::encode(sim, g.speed, g.paused, full)),
+            sim.state.tick,
+            sim.revision(),
+        )
     };
     if let Some(frame) = frame {
         if !send(g, frame) {

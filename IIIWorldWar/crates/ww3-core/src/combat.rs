@@ -77,8 +77,15 @@ pub fn occupancy(units: &[Unit]) -> Occupancy {
     Occupancy { land, naval }
 }
 
-fn hostile_in(occ: &BTreeMap<u32, Vec<usize>>, units: &[Unit], ctx: &Ctx, cell: u32, owner: u16) -> bool {
-    occ.get(&cell).is_some_and(|v| v.iter().any(|&j| ctx.at_war(owner, units[j].owner)))
+fn hostile_in(
+    occ: &BTreeMap<u32, Vec<usize>>,
+    units: &[Unit],
+    ctx: &Ctx,
+    cell: u32,
+    owner: u16,
+) -> bool {
+    occ.get(&cell)
+        .is_some_and(|v| v.iter().any(|&j| ctx.at_war(owner, units[j].owner)))
 }
 
 /// Hareket fazı. Yol `path` **ters sıralıdır**: `path.last()` sıradaki hücre.
@@ -156,7 +163,11 @@ pub fn movement(st: &mut GameState, ctx: &Ctx, captured: &mut Vec<(u32, u16)>) {
         let home = nav.home[cell as usize];
         if ctx.at_war(owner, ctrl - 1) {
             // Müttefik toprağını kurtarıyorsa asıl sahibine geri ver.
-            let new = if home != 0 && home != ctrl && allied(ctx.data, st, owner, home - 1) { home } else { owner + 1 };
+            let new = if home != 0 && home != ctrl && allied(ctx.data, st, owner, home - 1) {
+                home
+            } else {
+                owner + 1
+            };
             st.controller[cell as usize] = new;
             st.control_rev = st.control_rev.wrapping_add(1);
             captured.push((cell, owner));
@@ -222,7 +233,11 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             .map(|v| {
                 v.iter()
                     .copied()
-                    .filter(|&d| attackers.iter().any(|&a| ctx.at_war(st.units[a].owner, st.units[d].owner)))
+                    .filter(|&d| {
+                        attackers
+                            .iter()
+                            .any(|&a| ctx.at_war(st.units[a].owner, st.units[d].owner))
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -244,18 +259,36 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
                 // Üstünlük / bombardıman görevindeki oyuncu kanatları yakın destek vermez
                 .filter(|u| {
                     u.army == 0
-                        || st.armies.iter().find(|a| a.owner == u.owner && a.id == u.army).is_none_or(|a| {
-                            a.mission == crate::military::AirMission::Support
-                        })
+                        || st
+                            .armies
+                            .iter()
+                            .find(|a| a.owner == u.owner && a.id == u.army)
+                            .is_none_or(|a| a.mission == crate::military::AirMission::Support)
                 })
                 // Muharebenin dibindeyse tam, uzaktan destekte azalan etki
-                .map(|u| power_vs(u, 0.3) * tech(st, u) * if nav.distance(u.cell, target) <= 1.5 { 0.5 } else { 0.3 })
+                .map(|u| {
+                    power_vs(u, 0.3)
+                        * tech(st, u)
+                        * if nav.distance(u.cell, target) <= 1.5 {
+                            0.5
+                        } else {
+                            0.3
+                        }
+                })
                 .sum()
         };
         let a_owner = st.units[attackers[0]].owner;
         let d_owner = st.units[defenders[0]].owner;
-        let atk: f32 = attackers.iter().map(|&i| power_vs(&st.units[i], hd) * tech(st, &st.units[i])).sum::<f32>() + air(a_owner);
-        let capital_bonus = if nav.capital[d_owner as usize] == Some(target) { 1.4 } else { 1.0 };
+        let atk: f32 = attackers
+            .iter()
+            .map(|&i| power_vs(&st.units[i], hd) * tech(st, &st.units[i]))
+            .sum::<f32>()
+            + air(a_owner);
+        let capital_bonus = if nav.capital[d_owner as usize] == Some(target) {
+            1.4
+        } else {
+            1.0
+        };
         // Yerinde tutunan savunan "hazırlıklı savunma" bonusu alır (siper / tahkimat).
         let def: f32 = defenders
             .iter()
@@ -274,7 +307,12 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             hurt(st, d, 0.08 * r / nd.sqrt(), 0.008 * r / nd.sqrt());
         }
         for &a in &attackers {
-            hurt(st, a, 0.11 * (1.0 - r) / na.sqrt(), 0.009 * (1.0 - r) / na.sqrt());
+            hurt(
+                st,
+                a,
+                0.11 * (1.0 - r) / na.sqrt(),
+                0.009 * (1.0 - r) / na.sqrt(),
+            );
             st.units[a].experience = (st.units[a].experience + 0.0005).min(1.0);
         }
         for &d in &defenders {
@@ -290,7 +328,10 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             let retreat = nav
                 .neighbors8(target)
                 .map(|(c, _)| c)
-                .filter(|&c| ctx.is_friendly_ctrl(st, owner, c) && !hostile_in(&occ.land, &st.units, ctx, c, owner))
+                .filter(|&c| {
+                    ctx.is_friendly_ctrl(st, owner, c)
+                        && !hostile_in(&occ.land, &st.units, ctx, c, owner)
+                })
                 .max_by(|&x, &y| {
                     let dx: f32 = attacker_cells.iter().map(|&a| nav.distance(x, a)).sum();
                     let dy: f32 = attacker_cells.iter().map(|&a| nav.distance(y, a)).sum();
@@ -365,7 +406,10 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             continue;
         }
         let my = power_vs(&st.units[i], 1.0) * tech(st, &st.units[i]);
-        let their: f32 = enemies.iter().map(|&j| power_vs(&st.units[j], 1.0) * tech(st, &st.units[j])).sum();
+        let their: f32 = enemies
+            .iter()
+            .map(|&j| power_vs(&st.units[j], 1.0) * tech(st, &st.units[j]))
+            .sum();
         let r = their / (my + their).max(1e-3);
         hurt(st, i, 0.06 * r, 0.006 * r);
         if st.units[i].org <= ORG_BREAK {

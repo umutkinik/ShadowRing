@@ -351,6 +351,14 @@ export function MapLegend() {
         if (lowSupply.length) {
           const ids = lowSupply;
           actions.push({ label: t('mode.act.selectLow'), run: () => useSim.setState({ selectedUnits: ids }) });
+          actions.push({
+            label: t('mode.act.resupplyLow'),
+            testId: 'mode-resupply',
+            run: () => {
+              useSim.setState({ selectedUnits: ids });
+              void sim.resupplySelected();
+            },
+          });
         }
       }
       break;

@@ -31,30 +31,56 @@ fn two_years_of_real_world() {
     let s0 = sim.state.countries[usa].clone();
     assert!(s0.gdp > 2.5e13, "ABD GSYİH {}", s0.gdp);
     assert_eq!(s0.equipment.carriers, 11.0);
-    assert_eq!(sim.state.countries[data.index_of("RUS").unwrap()].equipment.nuclear_warheads, 5580.0);
+    assert_eq!(
+        sim.state.countries[data.index_of("RUS").unwrap()]
+            .equipment
+            .nuclear_warheads,
+        5580.0
+    );
     let rel = sim.relations_row(usa);
     assert!(rel[data.index_of("GBR").unwrap()] > 50);
     assert!(rel[data.index_of("RUS").unwrap()] < -50);
     assert!(rel[tur] > 0, "NATO müttefiki");
 
-    sim.queue(Command::SetPlayer { country: tur as u16 });
-    sim.queue(Command::BuildFactory { country: tur as u16, kind: ww3_core::state::FactoryKind::Civilian });
+    sim.queue(Command::SetPlayer {
+        country: tur as u16,
+    });
+    sim.queue(Command::BuildFactory {
+        country: tur as u16,
+        kind: ww3_core::state::FactoryKind::Civilian,
+    });
     let t = Instant::now();
     let days = 730;
     for _ in 0..days * TICKS_PER_DAY {
         sim.step();
     }
     let el = t.elapsed();
-    eprintln!("{days} gün / {n} ülke: {el:?} ({:.2} ms/gün)", el.as_secs_f64() * 1000.0 / days as f64);
+    eprintln!(
+        "{days} gün / {n} ülke: {el:?} ({:.2} ms/gün)",
+        el.as_secs_f64() * 1000.0 / days as f64
+    );
     assert!(el.as_secs_f64() < 20.0);
 
     let d = sim.date();
     assert_eq!((d.year, d.month, d.day), (2028, 12, 31)); // 2028 artık yıl
     for c in &sim.state.countries {
         let g = c.gdp / c.base.gdp;
-        assert!(c.gdp.is_finite() && (0.7..1.5).contains(&g), "{}: GSYİH oranı {g:.3}", c.iso3);
-        assert!(c.inflation.is_finite() && c.inflation < 1.5, "{}: enflasyon {}", c.iso3, c.inflation);
-        assert!(c.stockpile.iter().all(|v| v.is_finite() && *v >= 0.0), "{} stok", c.iso3);
+        assert!(
+            c.gdp.is_finite() && (0.7..1.5).contains(&g),
+            "{}: GSYİH oranı {g:.3}",
+            c.iso3
+        );
+        assert!(
+            c.inflation.is_finite() && c.inflation < 1.5,
+            "{}: enflasyon {}",
+            c.iso3,
+            c.inflation
+        );
+        assert!(
+            c.stockpile.iter().all(|v| v.is_finite() && *v >= 0.0),
+            "{} stok",
+            c.iso3
+        );
     }
     for (i, p) in sim.state.market.price.iter().enumerate() {
         let b = Resource::ALL[i].base_price();
@@ -64,7 +90,13 @@ fn two_years_of_real_world() {
     let t1 = &sim.state.countries[tur];
     eprintln!(
         "TUR: GSYİH {:.0} mlr$ (×{:.3}), enfl {:.1}%, istikrar {:.2}, sivil fab {} (başl. {}), tank {:.0}",
-        t1.gdp / 1e9, t1.gdp / t1.base.gdp, t1.inflation * 100.0, t1.stability, t1.civ_factories, t1.base.civ_factories, t1.equipment.tanks
+        t1.gdp / 1e9,
+        t1.gdp / t1.base.gdp,
+        t1.inflation * 100.0,
+        t1.stability,
+        t1.civ_factories,
+        t1.base.civ_factories,
+        t1.equipment.tanks
     );
     assert!(t1.civ_factories >= t1.base.civ_factories + 1.0);
 

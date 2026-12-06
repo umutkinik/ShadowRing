@@ -30,13 +30,29 @@ impl log::Log for StderrLog {
 }
 
 fn load(dir: &PathBuf) -> Result<GameData, String> {
-    let read = |rel: &str| std::fs::read(dir.join(rel)).map_err(|e| format!("{}: {e}", dir.join(rel).display()));
+    let read = |rel: &str| {
+        std::fs::read(dir.join(rel)).map_err(|e| format!("{}: {e}", dir.join(rel).display()))
+    };
     let text = |rel: &str| String::from_utf8(read(rel)?).map_err(|e| format!("{rel}: {e}"));
-    let map = WorldMap::from_geojson(&read("geo/countries_50m.geojson")?, 4096, 2048).map_err(|e| e.to_string())?;
-    let nav = NavGrid::build(&map.ids, map.width, map.height, &read("terrain.bin")?, NAV_W, NAV_H, &map.countries);
-    let data = GameData::build(map.countries, &text("countries.json")?, &text("blocs.json")?, &[])
-        .map_err(|e| e.to_string())?
-        .with_nav(nav);
+    let map = WorldMap::from_geojson(&read("geo/countries_50m.geojson")?, 4096, 2048)
+        .map_err(|e| e.to_string())?;
+    let nav = NavGrid::build(
+        &map.ids,
+        map.width,
+        map.height,
+        &read("terrain.bin")?,
+        NAV_W,
+        NAV_H,
+        &map.countries,
+    );
+    let data = GameData::build(
+        map.countries,
+        &text("countries.json")?,
+        &text("blocs.json")?,
+        &[],
+    )
+    .map_err(|e| e.to_string())?
+    .with_nav(nav);
     match text("cities.json") {
         Ok(json) => data.with_cities(&json).map_err(|e| e.to_string()),
         Err(_) => Ok(data),
@@ -53,11 +69,16 @@ fn run() -> Result<(), String> {
         match a.as_str() {
             "--port" => cfg.port = val()?.parse().map_err(|_| "geçersiz port")?,
             "--name" => cfg.name = val()?,
-            "--max-players" => cfg.max_players = val()?.parse().map_err(|_| "geçersiz oyuncu sayısı")?,
+            "--max-players" => {
+                cfg.max_players = val()?.parse().map_err(|_| "geçersiz oyuncu sayısı")?
+            }
             "--data" => data_dir = val()?.into(),
             "--save" => save_file = Some(val()?.into()),
             "-h" | "--help" => {
-                println!("ww3-server [--port {}] [--name AD] [--max-players 16] [--data data] [--save oyun.ww3save]", proto::DEFAULT_PORT);
+                println!(
+                    "ww3-server [--port {}] [--name AD] [--max-players 16] [--data data] [--save oyun.ww3save]",
+                    proto::DEFAULT_PORT
+                );
                 return Ok(());
             }
             _ => return Err(format!("bilinmeyen argüman: {a}")),

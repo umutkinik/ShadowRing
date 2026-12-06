@@ -61,9 +61,19 @@ pub fn encode(sim: &Simulation, speed: Speed, paused: bool, with_countries: bool
 }
 
 /// `encode`, başlıktaki oyuncu alanı `player` olacak şekilde (çok oyunculu: istemci başına).
-pub fn encode_for(sim: &Simulation, speed: Speed, paused: bool, with_countries: bool, player: Option<u16>) -> Vec<u8> {
+pub fn encode_for(
+    sim: &Simulation,
+    speed: Speed,
+    paused: bool,
+    with_countries: bool,
+    player: Option<u16>,
+) -> Vec<u8> {
     let st = &sim.state;
-    let n = if with_countries { st.countries.len() } else { 0 };
+    let n = if with_countries {
+        st.countries.len()
+    } else {
+        0
+    };
     let mut out = Vec::with_capacity(HEADER_LEN + n * FIELD_COUNT * 4);
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&VERSION.to_le_bytes());
@@ -100,7 +110,11 @@ pub fn encode_for(sim: &Simulation, speed: Speed, paused: bool, with_countries: 
         row[CIV_FACTORIES] = c.civ_factories as f32;
         row[MIL_FACTORIES] = c.mil_factories as f32;
         for r in 0..RESOURCE_COUNT {
-            let scale = if r == Resource::Food as usize { pop } else { econ };
+            let scale = if r == Resource::Food as usize {
+                pop
+            } else {
+                econ
+            };
             row[STOCK + r] = c.stockpile[r] as f32;
             row[PRODUCTION + r] = c.production[r] as f32;
             row[CONSUMPTION + r] = (c.consumption[r] * scale) as f32;
@@ -200,14 +214,20 @@ pub fn visibility(sim: &Simulation, nav: &NavGrid, viewer: u16) -> Vec<bool> {
 pub fn unit_position(nav: &NavGrid, u: &Unit) -> (f32, f32, f32) {
     let (lon, lat) = cell_center(nav.w, nav.h, u.cell);
     let toward = u.engaged.or(u.path.last().copied());
-    let Some(next) = toward else { return (lon, lat, 0.0) };
+    let Some(next) = toward else {
+        return (lon, lat, 0.0);
+    };
     let (mut nlon, nlat) = cell_center(nav.w, nav.h, next);
     if nlon - lon > 180.0 {
         nlon -= 360.0;
     } else if lon - nlon > 180.0 {
         nlon += 360.0;
     }
-    let p = if u.engaged.is_some() { 0.35 } else { u.progress };
+    let p = if u.engaged.is_some() {
+        0.35
+    } else {
+        u.progress
+    };
     let heading = (nlat - lat).atan2(nlon - lon);
     let mut x = lon + (nlon - lon) * p;
     if x < -180.0 {
@@ -240,7 +260,10 @@ pub fn encode_units(sim: &Simulation, viewer: Option<u16>) -> Vec<u8> {
     let visible: Vec<&Unit> = st
         .units
         .iter()
-        .filter(|u| vis.as_ref().is_none_or(|vis| friendly[u.owner as usize] || vis[u.cell as usize]))
+        .filter(|u| {
+            vis.as_ref()
+                .is_none_or(|vis| friendly[u.owner as usize] || vis[u.cell as usize])
+        })
         .collect();
     let mut out = Vec::with_capacity(UNITS_HEADER + visible.len() * UNIT_STRIDE * 4);
     out.extend_from_slice(&UNITS_MAGIC);
@@ -249,7 +272,11 @@ pub fn encode_units(sim: &Simulation, viewer: Option<u16>) -> Vec<u8> {
     out.extend_from_slice(&(visible.len() as u32).to_le_bytes());
     for u in visible {
         let (lon, lat, heading) = unit_position(nav, u);
-        let dest = u.engaged.or(u.path.first().copied()).map(|c| cell_center(nav.w, nav.h, c)).unwrap_or((lon, lat));
+        let dest = u
+            .engaged
+            .or(u.path.first().copied())
+            .map(|c| cell_center(nav.w, nav.h, c))
+            .unwrap_or((lon, lat));
         let mut f = 0u32;
         if !u.path.is_empty() {
             f |= flag::MOVING;
@@ -320,7 +347,11 @@ pub fn encode_layers_for(sim: &Simulation, viewer: Option<u16>) -> Option<Vec<u8
     for (&c, &home) in st.controller.iter().zip(&nav.home) {
         // 15. bit: asıl sahibi ilhak edilmiş → kalıcı toprak (şerit yerine düz renk)
         let occ = if c != home {
-            c | if home != 0 && annexed[home as usize - 1] { 0x8000 } else { 0 }
+            c | if home != 0 && annexed[home as usize - 1] {
+                0x8000
+            } else {
+                0
+            }
         } else {
             0
         };

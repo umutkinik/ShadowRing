@@ -10,9 +10,16 @@ const GEOJSON: &[u8] = include_bytes!("../../../data/geo/countries_50m.geojson")
 fn real_world_map_points() {
     let t = Instant::now();
     let map = WorldMap::from_geojson(GEOJSON, 4096, 2048).expect("harita üretilmeli");
-    eprintln!("4096x2048 raster: {:?}, {} ülke", t.elapsed(), map.countries.len());
+    eprintln!(
+        "4096x2048 raster: {:?}, {} ülke",
+        t.elapsed(),
+        map.countries.len()
+    );
 
-    let iso = |lon: f64, lat: f64| map.country(map.country_at(lon, lat)).map(|c| c.iso3.as_str());
+    let iso = |lon: f64, lat: f64| {
+        map.country(map.country_at(lon, lat))
+            .map(|c| c.iso3.as_str())
+    };
     assert_eq!(iso(32.85, 39.93), Some("TUR")); // Ankara
     assert_eq!(iso(2.35, 48.86), Some("FRA")); // Paris
     assert_eq!(iso(-77.04, 38.90), Some("USA")); // Washington

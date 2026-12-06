@@ -685,4 +685,8 @@ export const ar: Messages = {
   'evt.spyScandal.0.fx': "الاستقرار +2%، العلاقات مع {b} −15.",
   'evt.spyScandal.1': "اكتم الأمر كورقة ضغط",
   'evt.spyScandal.1.fx': "النفوذ +10.",
+  'units.resupply': "إعادة الإمداد",
+  'units.resupplyHint': "انسحب إلى أقرب منطقة جيدة الإمداد",
+  'order.fail.alreadySupplied': "هذه الوحدات مزوّدة جيدًا بالفعل (أو لا توجد منطقة إمداد يمكن بلوغها).",
+  'mode.act.resupplyLow': "أرسلها للإمداد",
 };

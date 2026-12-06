@@ -44,9 +44,13 @@ pub type ModPatch = (String, Option<String>, Option<String>);
 /// Etkin mod'ların yamalarını `(ad, countries, blocs)` olarak döndürür. Bozuk mod oyunu
 /// çökertmez; hata `ModInfo.error` ile arayüze bildirilir.
 pub fn load_enabled(app: &AppHandle) -> (Vec<ModInfo>, Vec<ModPatch>) {
-    let Some(dir) = mods_dir(app) else { return (vec![], vec![]) };
+    let Some(dir) = mods_dir(app) else {
+        return (vec![], vec![]);
+    };
     let _ = fs::create_dir_all(&dir);
-    let Ok(entries) = fs::read_dir(&dir) else { return (vec![], vec![]) };
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return (vec![], vec![]);
+    };
 
     let mut found: Vec<(i32, String, PathBuf, Manifest, Option<String>)> = Vec::new();
     for e in entries.flatten() {

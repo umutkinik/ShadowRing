@@ -18,7 +18,11 @@ pub struct SaveInfo {
 }
 
 pub fn saves_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("saves");
+    let d = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("saves");
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
@@ -29,7 +33,10 @@ fn path_for(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 }
 
 pub fn now_ms() -> f64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
 }
 
 pub fn write(app: &AppHandle, name: &str, bytes: &[u8]) -> Result<SaveInfo, String> {
@@ -51,8 +58,15 @@ pub fn delete(app: &AppHandle, id: &str) -> Result<(), String> {
 fn info(path: &PathBuf) -> Result<SaveInfo, String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let header = save::read_header(&bytes).map_err(|e| e.to_string())?;
-    let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(SaveInfo { id, header, size: bytes.len() as u64 })
+    let id = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(SaveInfo {
+        id,
+        header,
+        size: bytes.len() as u64,
+    })
 }
 
 /// En yeniden eskiye. Okunamayan dosyalar atlanır.

@@ -44,12 +44,19 @@ pub fn armed(st: &GameState, c: u16) -> bool {
 /// Hedef ülkenin önleme olasılığı (0..0,6).
 pub fn intercept_chance(st: &GameState, target: u16, hypersonic: bool) -> f32 {
     let ad = st.countries[target as usize].equipment.air_defense as f32;
-    let base = ((ad / (ad + 400.0)).min(0.6) + crate::research::intercept_bonus(&st.countries[target as usize])).min(0.85);
+    let base = ((ad / (ad + 400.0)).min(0.6)
+        + crate::research::intercept_bonus(&st.countries[target as usize]))
+    .min(0.85);
     if hypersonic { base * 0.5 } else { base }
 }
 
 /// Hedef hücreyi kontrol eden ülke; vurulamıyorsa neden (i18n anahtarı).
-pub fn target_of(st: &GameState, at_war: &[bool], from: u16, cell: u32) -> Result<u16, &'static str> {
+pub fn target_of(
+    st: &GameState,
+    at_war: &[bool],
+    from: u16,
+    cell: u32,
+) -> Result<u16, &'static str> {
     let n = st.countries.len();
     if !armed(st, from) {
         return Err("noWeapon");
@@ -61,8 +68,15 @@ pub fn target_of(st: &GameState, at_war: &[bool], from: u16, cell: u32) -> Resul
     let owner = ctrl - 1;
     if owner == from {
         // Kendi toprağındaki işgalci yığınına da vurulabilir
-        let enemy_here = st.units.iter().any(|u| u.cell == cell && at_war[from as usize * n + u.owner as usize]);
-        return if enemy_here { Ok(owner) } else { Err("ownLand") };
+        let enemy_here = st
+            .units
+            .iter()
+            .any(|u| u.cell == cell && at_war[from as usize * n + u.owner as usize]);
+        return if enemy_here {
+            Ok(owner)
+        } else {
+            Err("ownLand")
+        };
     }
     if !at_war[from as usize * n + owner as usize] {
         return Err("notAtWar");
@@ -73,7 +87,8 @@ pub fn target_of(st: &GameState, at_war: &[bool], from: u16, cell: u32) -> Resul
 /// Misilleme kapasitesi: kurbanın kendisi ya da müttefiklerinden biri nükleer güç mü?
 pub fn retaliation_risk(st: &GameState, data: &GameData, victim: u16, attacker: u16) -> bool {
     armed(st, victim)
-        || (0..data.len() as u16).any(|c| c != attacker && c != victim && armed(st, c) && allied(data, st, c, victim))
+        || (0..data.len() as u16)
+            .any(|c| c != attacker && c != victim && armed(st, c) && allied(data, st, c, victim))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,17 +107,39 @@ pub struct StrikePreview {
     pub warheads: f64,
 }
 
-pub fn preview(st: &GameState, data: &GameData, at_war: &[bool], from: u16, cell: u32) -> StrikePreview {
+pub fn preview(
+    st: &GameState,
+    data: &GameData,
+    at_war: &[bool],
+    from: u16,
+    cell: u32,
+) -> StrikePreview {
     let n = data.len();
     let target = target_of(st, at_war, from, cell);
     let near = |u: &crate::military::Unit| u.cell == cell;
-    let enemy_units = st.units.iter().filter(|u| near(u) && at_war[from as usize * n + u.owner as usize]).count() as u32;
-    let own_units = st.units.iter().filter(|u| near(u) && (u.owner == from || allied(data, st, from, u.owner))).count() as u32;
+    let enemy_units = st
+        .units
+        .iter()
+        .filter(|u| near(u) && at_war[from as usize * n + u.owner as usize])
+        .count() as u32;
+    let own_units = st
+        .units
+        .iter()
+        .filter(|u| near(u) && (u.owner == from || allied(data, st, from, u.owner)))
+        .count() as u32;
     let city = data.city(cell);
     StrikePreview {
         blocked: target.err().map(str::to_owned),
         target: target.ok(),
-        intercept_chance: target.map(|t| intercept_chance(st, t, st.countries[from as usize].equipment.hypersonic >= 1.0)).unwrap_or(0.0),
+        intercept_chance: target
+            .map(|t| {
+                intercept_chance(
+                    st,
+                    t,
+                    st.countries[from as usize].equipment.hypersonic >= 1.0,
+                )
+            })
+            .unwrap_or(0.0),
         city: city.is_some(),
         deaths: city.map(|c| c.pop as f64 * CITY_DEATHS).unwrap_or(0.0),
         enemy_units,
@@ -123,7 +160,9 @@ pub fn strike(
     cell: u32,
     events: &mut Vec<GameEvent>,
 ) -> bool {
-    let Ok(target) = target_of(st, at_war, from, cell) else { return false };
+    let Ok(target) = target_of(st, at_war, from, cell) else {
+        return false;
+    };
     let n = data.len();
     // Mühimmat: hipersonik varsa önce o
     let hyper = {
@@ -139,14 +178,24 @@ pub fn strike(
     };
     let first_use = st.nuked.is_empty();
     let intercepted = st.next_random() < intercept_chance(st, target, hyper) as f64;
-    events.push(GameEvent::NuclearStrike { by: from, target, cell, intercepted });
+    events.push(GameEvent::NuclearStrike {
+        by: from,
+        target,
+        cell,
+        intercepted,
+    });
 
     // Siyasi bedel isabet etmese de ödenir (niyet ortada)
     let scale = if intercepted { 0.5 } else { 1.0 };
     escalation::raise(st, (if first_use { 40.0 } else { 20.0 }) * scale, events);
     for o in 0..n as u16 {
         if o != from && !allied(data, st, from, o) {
-            rel_add(st, from, o, (-(if first_use { 40.0 } else { 20.0 }) * scale) as i32);
+            rel_add(
+                st,
+                from,
+                o,
+                (-(if first_use { 40.0 } else { 20.0 }) * scale) as i32,
+            );
         }
     }
     let a = &mut st.countries[from as usize];
@@ -190,7 +239,14 @@ pub fn strike(
 }
 
 /// Yapay zekâ için en değerli hedef: düşman birlik yığınları ve düşmanın elindeki şehirler.
-fn best_target(st: &GameState, data: &GameData, nav: &NavGrid, at_war: &[bool], from: u16, enemy: u16) -> Option<u32> {
+fn best_target(
+    st: &GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    at_war: &[bool],
+    from: u16,
+    enemy: u16,
+) -> Option<u32> {
     let n = data.len();
     let mut score: std::collections::BTreeMap<u32, f32> = std::collections::BTreeMap::new();
     for u in &st.units {
@@ -210,7 +266,9 @@ fn best_target(st: &GameState, data: &GameData, nav: &NavGrid, at_war: &[bool], 
         .filter(|&(cell, _)| {
             !st.units.iter().any(|u| {
                 (u.cell == cell || nav.neighbors8(cell).any(|(x, _)| x == u.cell))
-                    && (u.owner == from || (allied(data, st, from, u.owner) && !at_war[from as usize * n + u.owner as usize]))
+                    && (u.owner == from
+                        || (allied(data, st, from, u.owner)
+                            && !at_war[from as usize * n + u.owner as usize]))
             })
         })
         .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
@@ -235,7 +293,10 @@ pub fn daily(
         if st.countries[attacker as usize].capitulated {
             continue;
         }
-        if !humans.contains(&victim) && armed(st, victim) && !st.countries[victim as usize].capitulated {
+        if !humans.contains(&victim)
+            && armed(st, victim)
+            && !st.countries[victim as usize].capitulated
+        {
             // Orantılı karşılık: 1–2 başlık
             let count = 1 + (st.next_random() < 0.5) as usize;
             for _ in 0..count {
@@ -247,7 +308,9 @@ pub fn daily(
             continue;
         }
         // Nükleersiz (ya da insan) kurban: nükleer müttefikler savaşa girer
-        let Some(wi) = st.wars.iter().position(|w| w.opposed(victim, attacker)) else { continue };
+        let Some(wi) = st.wars.iter().position(|w| w.opposed(victim, attacker)) else {
+            continue;
+        };
         let victim_defends = st.wars[wi].defenders.contains(&victim);
         for ally in 0..n as u16 {
             if ally == attacker
@@ -274,7 +337,10 @@ pub fn daily(
         if cells.is_empty() {
             continue;
         }
-        let lost = cells.iter().filter(|&&x| st.controller[x as usize] != c + 1).count();
+        let lost = cells
+            .iter()
+            .filter(|&&x| st.controller[x as usize] != c + 1)
+            .count();
         if lost * 2 < cells.len() || st.next_random() > 0.15 {
             continue;
         }
@@ -286,7 +352,11 @@ pub fn daily(
                 held[k as usize - 1] += 1;
             }
         }
-        let Some((enemy, _)) = held.iter().enumerate().filter(|&(_, &v)| v > 0).max_by_key(|&(i, &v)| (v, std::cmp::Reverse(i)))
+        let Some((enemy, _)) = held
+            .iter()
+            .enumerate()
+            .filter(|&(_, &v)| v > 0)
+            .max_by_key(|&(i, &v)| (v, std::cmp::Reverse(i)))
         else {
             continue;
         };

@@ -37,7 +37,10 @@ pub struct LanGame {
 }
 
 pub fn session_id() -> u64 {
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1);
     t ^ (std::process::id() as u64).rotate_left(32)
 }
 
@@ -45,23 +48,32 @@ pub fn session_id() -> u64 {
 pub fn serve(info: impl Fn() -> Option<LanInfo> + Send + 'static) -> io::Result<()> {
     let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, DISCOVERY_PORT))?;
     sock.set_read_timeout(Some(Duration::from_millis(500)))?;
-    thread::Builder::new().name("ww3-discovery".into()).spawn(move || {
-        let mut buf = [0u8; 64];
-        loop {
-            let from = match sock.recv_from(&mut buf) {
-                Ok((n, from)) if &buf[..n] == QUERY => Some(from),
-                Ok(_) => None,
-                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => None,
-                Err(_) => return,
-            };
-            let Some(i) = info() else { return };
-            if let Some(from) = from {
-                let mut out = REPLY.to_vec();
-                out.extend_from_slice(&serde_json::to_vec(&i).unwrap_or_default());
-                let _ = sock.send_to(&out, from);
+    thread::Builder::new()
+        .name("ww3-discovery".into())
+        .spawn(move || {
+            let mut buf = [0u8; 64];
+            loop {
+                let from = match sock.recv_from(&mut buf) {
+                    Ok((n, from)) if &buf[..n] == QUERY => Some(from),
+                    Ok(_) => None,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                        ) =>
+                    {
+                        None
+                    }
+                    Err(_) => return,
+                };
+                let Some(i) = info() else { return };
+                if let Some(from) = from {
+                    let mut out = REPLY.to_vec();
+                    out.extend_from_slice(&serde_json::to_vec(&i).unwrap_or_default());
+                    let _ = sock.send_to(&out, from);
+                }
             }
-        }
-    })?;
+        })?;
     Ok(())
 }
 
@@ -73,7 +85,9 @@ pub fn discover(timeout: Duration) -> io::Result<Vec<LanGame>> {
     // Yayın bazı ağlarda engellidir; aynı makinedeki sunucu için geri döngü de denenir.
     let mut sent = false;
     for target in [Ipv4Addr::BROADCAST, Ipv4Addr::LOCALHOST] {
-        sent |= sock.send_to(QUERY, SocketAddr::from((target, DISCOVERY_PORT))).is_ok();
+        sent |= sock
+            .send_to(QUERY, SocketAddr::from((target, DISCOVERY_PORT)))
+            .is_ok();
     }
     if !sent {
         return Err(io::Error::other("keşif sorgusu gönderilemedi"));
@@ -82,15 +96,21 @@ pub fn discover(timeout: Duration) -> io::Result<Vec<LanGame>> {
     let mut buf = [0u8; 2048];
     let end = Instant::now() + timeout;
     while Instant::now() < end {
-        let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+        let Ok((n, from)) = sock.recv_from(&mut buf) else {
+            continue;
+        };
         if n <= REPLY.len() || &buf[..REPLY.len()] != REPLY {
             continue;
         }
-        let Ok(info) = serde_json::from_slice::<LanInfo>(&buf[REPLY.len()..n]) else { continue };
+        let Ok(info) = serde_json::from_slice::<LanInfo>(&buf[REPLY.len()..n]) else {
+            continue;
+        };
         let address = format!("{}:{}", from.ip(), info.port);
         match games.iter_mut().find(|g| g.info.id == info.id) {
             // Geri döngü yerine gerçek LAN adresini tercih et
-            Some(g) if g.address.starts_with("127.") && !from.ip().is_loopback() => g.address = address,
+            Some(g) if g.address.starts_with("127.") && !from.ip().is_loopback() => {
+                g.address = address
+            }
             Some(_) => {}
             None => games.push(LanGame { address, info }),
         }

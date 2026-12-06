@@ -21,7 +21,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut gz = GzEncoder::new(Vec::new(), Compression::best());
     gz.write_all(&map.encode_raster())?;
     fs::write(out.join("world.ww3map.gz"), gz.finish()?)?;
-    fs::write(out.join("countries.json"), serde_json::to_vec(&map.countries)?)?;
+    fs::write(
+        out.join("countries.json"),
+        serde_json::to_vec(&map.countries)?,
+    )?;
     println!("{} ülke → {}", map.countries.len(), out.display());
     Ok(())
 }

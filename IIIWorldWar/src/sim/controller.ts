@@ -387,6 +387,14 @@ export const sim = {
     await need().command({ type: 'stopUnits', country: s.player, units: s.selectedUnits });
   },
 
+  /** Seçili birimleri en yakın iyi ikmalli bölgeye çeker. */
+  async resupplySelected() {
+    const s = useSim.getState();
+    if (s.player < 0 || !s.selectedUnits.length) return;
+    audio.play('order');
+    await need().command({ type: 'resupply', country: s.player, units: s.selectedUnits });
+  },
+
   async load(id: string) {
     await need().load(id);
     useGame.getState().select(0);

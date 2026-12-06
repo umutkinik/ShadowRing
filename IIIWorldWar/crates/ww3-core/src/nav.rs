@@ -105,12 +105,23 @@ pub struct NavGrid {
 pub fn cell_center(w: u32, h: u32, cell: u32) -> (f32, f32) {
     let x = cell % w;
     let y = cell / w;
-    ((x as f32 + 0.5) * 360.0 / w as f32 - 180.0, 90.0 - (y as f32 + 0.5) * 180.0 / h as f32)
+    (
+        (x as f32 + 0.5) * 360.0 / w as f32 - 180.0,
+        90.0 - (y as f32 + 0.5) * 180.0 / h as f32,
+    )
 }
 
 impl NavGrid {
     /// `ids`: ülke ID raster'ı (`WorldMap::ids`), `terrain`: `w*h` arazi sınıfı baytları.
-    pub fn build(ids: &[u16], id_w: u32, id_h: u32, terrain: &[u8], w: u32, h: u32, meta: &[CountryMeta]) -> Self {
+    pub fn build(
+        ids: &[u16],
+        id_w: u32,
+        id_h: u32,
+        terrain: &[u8],
+        w: u32,
+        h: u32,
+        meta: &[CountryMeta],
+    ) -> Self {
         assert_eq!(ids.len(), (id_w * id_h) as usize, "ID raster boyutu");
         assert_eq!(terrain.len(), (w * h) as usize, "terrain.bin boyutu");
         let n = (w * h) as usize;
@@ -139,7 +150,13 @@ impl NavGrid {
         let terrain: Vec<u8> = home
             .iter()
             .zip(terrain)
-            .map(|(&o, &t)| if o == 0 { 0 } else { (t & 0x0f).max(1) | (t & RIVER_BIT) })
+            .map(|(&o, &t)| {
+                if o == 0 {
+                    0
+                } else {
+                    (t & 0x0f).max(1) | (t & RIVER_BIT)
+                }
+            })
             .collect();
 
         let nc = meta.len();
@@ -165,7 +182,10 @@ impl NavGrid {
             g.capital[i] = if g.home[target as usize] as usize == i + 1 {
                 Some(target)
             } else {
-                g.country_cells[i].iter().copied().min_by_key(|&c| g.octile(c, target))
+                g.country_cells[i]
+                    .iter()
+                    .copied()
+                    .min_by_key(|&c| g.octile(c, target))
             };
         }
         let mut nb = vec![std::collections::BTreeSet::new(); nc];
@@ -220,8 +240,10 @@ impl NavGrid {
     }
 
     pub fn cell_at(&self, lon: f32, lat: f32) -> u32 {
-        let x = (((lon + 180.0) / 360.0 * self.w as f32).floor() as i64).rem_euclid(self.w as i64) as u32;
-        let y = (((90.0 - lat) / 180.0 * self.h as f32).floor() as i64).clamp(0, self.h as i64 - 1) as u32;
+        let x = (((lon + 180.0) / 360.0 * self.w as f32).floor() as i64).rem_euclid(self.w as i64)
+            as u32;
+        let y = (((90.0 - lat) / 180.0 * self.h as f32).floor() as i64).clamp(0, self.h as i64 - 1)
+            as u32;
         y * self.w + x
     }
 
@@ -295,7 +317,9 @@ impl NavGrid {
         let run = |scratch: &mut Scratch, r: &PathRequest| self.astar(r, &passable, scratch);
         #[cfg(feature = "parallel")]
         {
-            reqs.par_iter().map_init(|| Scratch::new(self.len()), |s, r| run(s, r)).collect()
+            reqs.par_iter()
+                .map_init(|| Scratch::new(self.len()), |s, r| run(s, r))
+                .collect()
         }
         #[cfg(not(feature = "parallel"))]
         {
@@ -377,7 +401,13 @@ struct Scratch {
 
 impl Scratch {
     fn new(n: usize) -> Self {
-        Self { g: vec![0; n], came: vec![0; n], stamp: vec![0; n], generation: 0, heap: BinaryHeap::new() }
+        Self {
+            g: vec![0; n],
+            came: vec![0; n],
+            stamp: vec![0; n],
+            generation: 0,
+            heap: BinaryHeap::new(),
+        }
     }
     fn next_generation(&mut self) {
         self.generation = self.generation.wrapping_add(1);
@@ -421,12 +451,22 @@ pub(crate) mod tests {
         }
         let mut terrain = vec![1u8; (w * h) as usize];
         terrain[(3 * w + 2) as usize] = 4; // AAA'da bir yüksek dağ
-        let metas = vec![meta("AAA", 0, true), meta("BBB", 1, true), meta("CCC", 2, true)];
+        let metas = vec![
+            meta("AAA", 0, true),
+            meta("BBB", 1, true),
+            meta("CCC", 2, true),
+        ];
         NavGrid::build(&ids, w, h, &terrain, w, h, &metas)
     }
 
     fn req(start: u32, goal: u32, domain: Domain) -> PathRequest {
-        PathRequest { start, goal, domain, owner: 0, max_expand: 10_000 }
+        PathRequest {
+            start,
+            goal,
+            domain,
+            owner: 0,
+            max_expand: 10_000,
+        }
     }
 
     #[test]
@@ -446,7 +486,10 @@ pub(crate) mod tests {
         let g = grid();
         let w = g.w;
         // AAA (0,3) → BBB (8,3): denizi geçemez, y=0 köprüsünden dolaşmalı.
-        let p = g.find_paths(&[req(3 * w, 3 * w + 8, Domain::Land)], |_, c| g.is_land(c)).remove(0).unwrap();
+        let p = g
+            .find_paths(&[req(3 * w, 3 * w + 8, Domain::Land)], |_, c| g.is_land(c))
+            .remove(0)
+            .unwrap();
         assert_eq!(*p.last().unwrap(), 3 * w + 8);
         assert!(p.iter().all(|&c| g.is_land(c)));
         assert!(p.contains(&5)); // köprü hücresi
@@ -457,10 +500,19 @@ pub(crate) mod tests {
     fn naval_and_unreachable() {
         let g = grid();
         let w = g.w;
-        let p = g.find_paths(&[req(w + 5, 5 * w + 5, Domain::Naval)], |_, c| !g.is_land(c)).remove(0).unwrap();
+        let p = g
+            .find_paths(&[req(w + 5, 5 * w + 5, Domain::Naval)], |_, c| {
+                !g.is_land(c)
+            })
+            .remove(0)
+            .unwrap();
         assert!(p.iter().all(|&c| !g.is_land(c)));
         // Kara birliği denizdeki hedefe gidemez.
-        assert!(g.find_paths(&[req(0, 11, Domain::Land)], |_, c| g.is_land(c)).remove(0).is_none());
+        assert!(
+            g.find_paths(&[req(0, 11, Domain::Land)], |_, c| g.is_land(c))
+                .remove(0)
+                .is_none()
+        );
     }
 
     #[test]

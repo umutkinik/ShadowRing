@@ -16,7 +16,10 @@ use crate::nav::NavGrid;
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
     #[error("veri dosyası ayrıştırılamadı ({file}): {source}")]
-    Json { file: String, source: serde_json::Error },
+    Json {
+        file: String,
+        source: serde_json::Error,
+    },
     #[error("desteklenmeyen veri formatı ({file}): {format}")]
     Format { file: String, format: u32 },
 }
@@ -197,7 +200,10 @@ pub fn merge_json(base: &mut Value, patch: &Value) {
 }
 
 fn parse_value(file: &str, text: &str) -> Result<Value, DataError> {
-    serde_json::from_str(text).map_err(|source| DataError::Json { file: file.into(), source })
+    serde_json::from_str(text).map_err(|source| DataError::Json {
+        file: file.into(),
+        source,
+    })
 }
 
 impl GameData {
@@ -213,34 +219,73 @@ impl GameData {
         let mut blocs_v = parse_value("blocs.json", blocs_json)?;
         for (name, c, b) in mods {
             if let Some(c) = c {
-                merge_json(&mut countries_v, &parse_value(&format!("{name}/countries.json"), c)?);
+                merge_json(
+                    &mut countries_v,
+                    &parse_value(&format!("{name}/countries.json"), c)?,
+                );
             }
             if let Some(b) = b {
-                merge_json(&mut blocs_v, &parse_value(&format!("{name}/blocs.json"), b)?);
+                merge_json(
+                    &mut blocs_v,
+                    &parse_value(&format!("{name}/blocs.json"), b)?,
+                );
             }
         }
-        let countries: CountriesFile = serde_json::from_value(countries_v)
-            .map_err(|source| DataError::Json { file: "countries.json".into(), source })?;
-        let blocs_file: BlocsFile = serde_json::from_value(blocs_v)
-            .map_err(|source| DataError::Json { file: "blocs.json".into(), source })?;
-        for (file, f) in [("countries.json", countries.format), ("blocs.json", blocs_file.format)] {
+        let countries: CountriesFile =
+            serde_json::from_value(countries_v).map_err(|source| DataError::Json {
+                file: "countries.json".into(),
+                source,
+            })?;
+        let blocs_file: BlocsFile =
+            serde_json::from_value(blocs_v).map_err(|source| DataError::Json {
+                file: "blocs.json".into(),
+                source,
+            })?;
+        for (file, f) in [
+            ("countries.json", countries.format),
+            ("blocs.json", blocs_file.format),
+        ] {
             if f > 1 {
-                return Err(DataError::Format { file: file.into(), format: f });
+                return Err(DataError::Format {
+                    file: file.into(),
+                    format: f,
+                });
             }
         }
 
-        let index: BTreeMap<&str, u16> = meta.iter().enumerate().map(|(i, m)| (m.iso3.as_str(), i as u16)).collect();
+        let index: BTreeMap<&str, u16> = meta
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.iso3.as_str(), i as u16))
+            .collect();
         let n = meta.len();
-        let inputs = meta.iter().map(|m| countries.countries.get(&m.iso3).cloned().unwrap_or_default()).collect();
+        let inputs = meta
+            .iter()
+            .map(|m| {
+                countries
+                    .countries
+                    .get(&m.iso3)
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
 
         let mut blocs = Vec::new();
         let mut country_blocs = vec![Vec::new(); n];
         for (id, b) in &blocs_file.blocs {
-            let members: Vec<u16> = b.members.iter().filter_map(|iso| index.get(iso.as_str()).copied()).collect();
+            let members: Vec<u16> = b
+                .members
+                .iter()
+                .filter_map(|iso| index.get(iso.as_str()).copied())
+                .collect();
             for &m in &members {
                 country_blocs[m as usize].push(blocs.len() as u16);
             }
-            blocs.push(Bloc { id: id.clone(), kind: b.kind, members });
+            blocs.push(Bloc {
+                id: id.clone(),
+                kind: b.kind,
+                members,
+            });
         }
 
         // Başlangıç ilişkileri: ortak bloklar + rakip bloklar + ikili ayarlar.
@@ -261,7 +306,9 @@ impl GameData {
         }
         let bloc_idx = |id: &str| blocs.iter().position(|b| b.id == id);
         for (a, b, v) in &blocs_file.rivalries {
-            let (Some(a), Some(b)) = (bloc_idx(a), bloc_idx(b)) else { continue };
+            let (Some(a), Some(b)) = (bloc_idx(a), bloc_idx(b)) else {
+                continue;
+            };
             for &x in &blocs[a].members {
                 for &y in &blocs[b].members {
                     if x != y {
@@ -272,7 +319,9 @@ impl GameData {
             }
         }
         for (a, b, v) in &blocs_file.relations {
-            let (Some(&a), Some(&b)) = (index.get(a.as_str()), index.get(b.as_str())) else { continue };
+            let (Some(&a), Some(&b)) = (index.get(a.as_str()), index.get(b.as_str())) else {
+                continue;
+            };
             rel[a as usize * n + b as usize] = *v;
             rel[b as usize * n + a as usize] = *v;
         }
@@ -305,7 +354,11 @@ impl GameData {
 
     /// Yol bulma ızgarasını ekler (`NavGrid::build`). Askeri sistemi etkinleştirir.
     pub fn with_nav(mut self, nav: NavGrid) -> Self {
-        assert_eq!(nav.country_cells.len(), self.meta.len(), "ızgara ülke sayısı uyuşmuyor");
+        assert_eq!(
+            nav.country_cells.len(),
+            self.meta.len(),
+            "ızgara ülke sayısı uyuşmuyor"
+        );
         self.nav = Some(Arc::new(nav));
         self
     }
@@ -314,12 +367,21 @@ impl GameData {
     /// hücresine oturtulur, ülkesi hücrenin asıl sahibinden alınır ve başkent şehirleri ızgaradaki
     /// başkent hücresini gerçek konumuna taşır.
     pub fn with_cities(mut self, json: &str) -> Result<Self, DataError> {
-        let file: CitiesFile =
-            serde_json::from_str(json).map_err(|source| DataError::Json { file: "cities.json".into(), source })?;
-        let Some(nav) = self.nav.as_mut() else { return Ok(self) };
+        let file: CitiesFile = serde_json::from_str(json).map_err(|source| DataError::Json {
+            file: "cities.json".into(),
+            source,
+        })?;
+        let Some(nav) = self.nav.as_mut() else {
+            return Ok(self);
+        };
         let mut cities: Vec<City> = Vec::new();
         let mut city_at: BTreeMap<u32, u32> = BTreeMap::new();
-        let index: BTreeMap<&str, u16> = self.meta.iter().enumerate().map(|(i, m)| (m.iso3.as_str(), i as u16)).collect();
+        let index: BTreeMap<&str, u16> = self
+            .meta
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.iso3.as_str(), i as u16))
+            .collect();
         for c in file.cities {
             let hint = index.get(c.iso3.as_str()).copied();
             // Kıyı şehirleri su hücresine düşebilir: en yakın kara hücresi (tercihen kendi ülkesinin)
@@ -327,7 +389,13 @@ impl GameData {
             let cell = std::iter::once(at)
                 .chain(nav.neighbors8(at).map(|(x, _)| x))
                 .filter(|&x| nav.home[x as usize] != 0)
-                .min_by_key(|&x| (hint.is_some_and(|h| nav.home[x as usize] != h + 1), x != at, x));
+                .min_by_key(|&x| {
+                    (
+                        hint.is_some_and(|h| nav.home[x as usize] != h + 1),
+                        x != at,
+                        x,
+                    )
+                });
             let Some(cell) = cell else { continue };
             let country = nav.home[cell as usize] - 1;
             // Veri başka ülke diyorsa (sınır kasabası yanlış hücrede) atla
@@ -423,7 +491,11 @@ pub(crate) mod tests {
         "relations":[["AAA","BBB",-90]]}"#;
 
     pub fn sample() -> GameData {
-        let metas = vec![meta("AAA", 0, true), meta("BBB", 1, false), meta("CCC", 2, true)];
+        let metas = vec![
+            meta("AAA", 0, true),
+            meta("BBB", 1, false),
+            meta("CCC", 2, true),
+        ];
         GameData::build(metas, COUNTRIES, BLOCS, &[]).unwrap()
     }
 
@@ -442,7 +514,11 @@ pub(crate) mod tests {
 
     #[test]
     fn mods_merge_deeply() {
-        let metas = vec![meta("AAA", 0, true), meta("BBB", 1, false), meta("CCC", 2, true)];
+        let metas = vec![
+            meta("AAA", 0, true),
+            meta("BBB", 1, false),
+            meta("CCC", 2, true),
+        ];
         let m = vec![(
             "test-mod".to_string(),
             Some(r#"{"countries":{"BBB":{"military":{"drones":77}}}}"#.to_string()),

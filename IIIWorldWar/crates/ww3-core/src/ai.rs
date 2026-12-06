@@ -45,11 +45,17 @@ pub fn power(st: &GameState, c: u16) -> f32 {
 
 fn at_war_any(ctx: &Ctx, c: u16) -> bool {
     let n = ctx.data.len();
-    ctx.at_war[c as usize * n..(c as usize + 1) * n].iter().any(|&b| b)
+    ctx.at_war[c as usize * n..(c as usize + 1) * n]
+        .iter()
+        .any(|&b| b)
 }
 
 /// Taktik planlama: emirleri üretir (yolları çağıran toplu A* ile çözer).
-pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -> Stance) -> Vec<Order> {
+pub fn plan(
+    st: &GameState,
+    ctx: &Ctx,
+    stance: &dyn Fn(&crate::military::Unit) -> Stance,
+) -> Vec<Order> {
     let nav = ctx.nav;
     let n = ctx.data.len();
     let occ = occupancy(&st.units);
@@ -128,12 +134,21 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
             Some(front) if u.kind.domain() == Domain::Land => {
                 if u.org < 0.35 || u.strength < 0.35 {
                     // Geri çekil: en yakın kendi çekirdek hücresi
-                    if nav.home[u.cell as usize] == me + 1 && st.controller[u.cell as usize] == me + 1 {
+                    if nav.home[u.cell as usize] == me + 1
+                        && st.controller[u.cell as usize] == me + 1
+                    {
                         None
                     } else {
                         nav.cells_within(u.cell, 10)
-                            .filter(|&c| nav.home[c as usize] == me + 1 && st.controller[c as usize] == me + 1)
-                            .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b)))
+                            .filter(|&c| {
+                                nav.home[c as usize] == me + 1
+                                    && st.controller[c as usize] == me + 1
+                            })
+                            .min_by(|&a, &b| {
+                                nav.distance(u.cell, a)
+                                    .total_cmp(&nav.distance(u.cell, b))
+                                    .then(a.cmp(&b))
+                            })
                             .or(capital)
                     }
                 } else {
@@ -146,15 +161,17 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
                             continue;
                         }
                         let home = nav.home[c as usize];
-                        let value = if nav.capital.get(home.wrapping_sub(1) as usize) == Some(&Some(c)) {
-                            12.0
-                        } else if home == me + 1 {
-                            6.0
-                        } else {
-                            2.0
-                        };
+                        let value =
+                            if nav.capital.get(home.wrapping_sub(1) as usize) == Some(&Some(c)) {
+                                12.0
+                            } else if home == me + 1 {
+                                6.0
+                            } else {
+                                2.0
+                            };
                         // Şehirler öncelikli hedeftir (zafer puanı teslimiyeti getirir)
-                        let value = value + ctx.data.city(c).map_or(0.0, |city| city.vp as f32 * 2.0);
+                        let value =
+                            value + ctx.data.city(c).map_or(0.0, |city| city.vp as f32 * 2.0);
                         let adv = my / (enemy_power(c, me) + 5.0);
                         let crowd = *assigned.get(&c).unwrap_or(&0) as f32;
                         let score = value * adv.min(3.0) / (1.0 + 0.3 * d) / (1.0 + 0.8 * crowd);
@@ -164,10 +181,11 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
                     }
                     match best {
                         Some((score, c)) if score > 0.15 => Some(c),
-                        _ => front
-                            .iter()
-                            .copied()
-                            .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b))),
+                        _ => front.iter().copied().min_by(|&a, &b| {
+                            nav.distance(u.cell, a)
+                                .total_cmp(&nav.distance(u.cell, b))
+                                .then(a.cmp(&b))
+                        }),
                     }
                 }
             }
@@ -176,31 +194,54 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
                     .iter()
                     .copied()
                     .filter(|&c| nav.distance(u.cell, c) <= AIR_RANGE_CELLS)
-                    .max_by(|&a, &b| enemy_power(a, me).total_cmp(&enemy_power(b, me)).then(b.cmp(&a))),
+                    .max_by(|&a, &b| {
+                        enemy_power(a, me)
+                            .total_cmp(&enemy_power(b, me))
+                            .then(b.cmp(&a))
+                    }),
                 _ => st
                     .units
                     .iter()
                     .filter(|e| e.kind == UnitKind::Fleet && ctx.at_war(me, e.owner))
                     .map(|e| e.cell)
                     .filter(|&c| nav.distance(u.cell, c) <= 30.0)
-                    .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b)))
+                    .min_by(|&a, &b| {
+                        nav.distance(u.cell, a)
+                            .total_cmp(&nav.distance(u.cell, b))
+                            .then(a.cmp(&b))
+                    })
                     // Düşman filosu yoksa: en yakın düşman limanını ablukaya al
                     .or_else(|| {
                         (0..n as u16)
                             .filter(|&e| ctx.at_war(me, e) && !st.countries[e as usize].capitulated)
                             .flat_map(|e| nav.ports[e as usize].iter().copied().step_by(3))
-                            .filter(|&c| nav.distance(u.cell, c) <= 60.0 && nav.distance(u.cell, c) > 1.5)
-                            .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b)))
+                            .filter(|&c| {
+                                nav.distance(u.cell, c) <= 60.0 && nav.distance(u.cell, c) > 1.5
+                            })
+                            .min_by(|&a, &b| {
+                                nav.distance(u.cell, a)
+                                    .total_cmp(&nav.distance(u.cell, b))
+                                    .then(a.cmp(&b))
+                            })
                     }),
             },
         };
         // Savunma duruşu: düşman hücresine girme; hedefin dost tarafındaki komşu hücrede mevzilen.
         let goal = match goal {
-            Some(g) if mode == Stance::Defend && u.kind.domain() == Domain::Land && !ctx.is_friendly_ctrl(st, me, g) => nav
-                .neighbors8(g)
-                .map(|(c, _)| c)
-                .filter(|&c| ctx.is_friendly_ctrl(st, me, c))
-                .min_by(|&a, &b| nav.distance(u.cell, a).total_cmp(&nav.distance(u.cell, b)).then(a.cmp(&b))),
+            Some(g)
+                if mode == Stance::Defend
+                    && u.kind.domain() == Domain::Land
+                    && !ctx.is_friendly_ctrl(st, me, g) =>
+            {
+                nav.neighbors8(g)
+                    .map(|(c, _)| c)
+                    .filter(|&c| ctx.is_friendly_ctrl(st, me, c))
+                    .min_by(|&a, &b| {
+                        nav.distance(u.cell, a)
+                            .total_cmp(&nav.distance(u.cell, b))
+                            .then(a.cmp(&b))
+                    })
+            }
             g => g,
         };
         if let Some(g) = goal {
@@ -215,7 +256,12 @@ pub fn plan(st: &GameState, ctx: &Ctx, stance: &dyn Fn(&crate::military::Unit) -
 }
 
 /// Günlük stratejik kararlar (yalnızca yapay zekâ ülkeleri).
-pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &mut Vec<GameEvent>) -> bool {
+pub fn daily_decisions(
+    st: &mut GameState,
+    ctx: &Ctx,
+    humans: &[u16],
+    events: &mut Vec<GameEvent>,
+) -> bool {
     let n = ctx.data.len();
     let mut changed = false;
     let aggression = st.ai_aggression.clamp(0.0, 1.0) as f64;
@@ -250,17 +296,23 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &m
                             events.push(ev);
                             changed = true;
                         }
-                    } else if !st.diplomacy.justifications.iter().any(|j| j.country == a && j.target == b)
+                    } else if !st
+                        .diplomacy
+                        .justifications
+                        .iter()
+                        .any(|j| j.country == a && j.target == b)
                         && st.next_random() < 0.5 * aggression / 365.0
                     {
                         let tick = st.tick;
-                        st.diplomacy.justifications.push(crate::diplomacy::Justification {
-                            country: a,
-                            target: b,
-                            start: tick,
-                            done: tick + 30 * 24,
-                            announced: true,
-                        });
+                        st.diplomacy
+                            .justifications
+                            .push(crate::diplomacy::Justification {
+                                country: a,
+                                target: b,
+                                start: tick,
+                                done: tick + 30 * 24,
+                                announced: true,
+                            });
                         events.push(GameEvent::WarThreat { from: a, to: b });
                     }
                     continue;
@@ -275,13 +327,20 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &m
         }
     }
     // İki lider de yorgunsa ya da savaş 3 yılı aştıysa barış
-    let wars: Vec<(u16, u16, u32)> = st.wars.iter().map(|w| (w.attackers[0], w.defenders[0], w.start_tick)).collect();
+    let wars: Vec<(u16, u16, u32)> = st
+        .wars
+        .iter()
+        .map(|w| (w.attackers[0], w.defenders[0], w.start_tick))
+        .collect();
     for (a, d, start) in wars {
         if humans.contains(&a) || humans.contains(&d) {
             continue;
         }
-        let tired = st.countries[a as usize].war_weariness > 0.45 && st.countries[d as usize].war_weariness > 0.45;
-        if (tired || st.tick.saturating_sub(start) > 24 * 365 * 3) && make_peace(st, Some(ctx.nav), a, d) {
+        let tired = st.countries[a as usize].war_weariness > 0.45
+            && st.countries[d as usize].war_weariness > 0.45;
+        if (tired || st.tick.saturating_sub(start) > 24 * 365 * 3)
+            && make_peace(st, Some(ctx.nav), a, d)
+        {
             events.push(GameEvent::PeaceSigned { a, b: d });
             changed = true;
         }
@@ -293,7 +352,12 @@ pub fn daily_decisions(st: &mut GameState, ctx: &Ctx, humans: &[u16], events: &m
 pub fn accepts_peace(st: &GameState, ctx: &Ctx, ai: u16, other: u16) -> bool {
     let nav = ctx.nav;
     let cells = &nav.country_cells[ai as usize];
-    let held = cells.iter().filter(|&&c| st.controller[c as usize] == ai + 1).count();
+    let held = cells
+        .iter()
+        .filter(|&&c| st.controller[c as usize] == ai + 1)
+        .count();
     let control = held as f32 / cells.len().max(1) as f32;
-    st.countries[ai as usize].war_weariness > 0.35 || control < 0.85 || power(st, ai) < 0.8 * power(st, other)
+    st.countries[ai as usize].war_weariness > 0.35
+        || control < 0.85
+        || power(st, ai) < 0.8 * power(st, other)
 }

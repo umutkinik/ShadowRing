@@ -49,7 +49,10 @@ impl NetState {
 
     /// Etkin uzak bağlantı (yoksa tek oyunculu).
     pub fn client(&self) -> Option<Arc<NetClient>> {
-        guard(&self.client).as_ref().filter(|c| !c.is_closed()).cloned()
+        guard(&self.client)
+            .as_ref()
+            .filter(|c| !c.is_closed())
+            .cloned()
     }
 
     /// Ev sahibiysek sunucudaki simülasyona salt-okur erişim (kayıt için).
@@ -66,7 +69,13 @@ impl NetState {
         }
     }
 
-    fn connect(&self, app: &AppHandle, addr: &str, name: &str, data: &GameData) -> Result<(), String> {
+    fn connect(
+        &self,
+        app: &AppHandle,
+        addr: &str,
+        name: &str,
+        data: &GameData,
+    ) -> Result<(), String> {
         let channel = self.channel.clone();
         let app = app.clone();
         let client = NetClient::connect(addr, name, proto::data_hash(data), move |ev| match ev {
@@ -93,23 +102,47 @@ impl NetState {
         Ok(())
     }
 
-    pub fn host(&self, app: &AppHandle, data: Arc<GameData>, name: &str, port: u16) -> Result<Session, String> {
+    pub fn host(
+        &self,
+        app: &AppHandle,
+        data: Arc<GameData>,
+        name: &str,
+        port: u16,
+    ) -> Result<Session, String> {
         self.leave();
-        let cfg = ServerConfig { name: name.to_owned(), port, max_players: 16, discovery: true };
-        let handle = server::start(Simulation::new_game(data.clone()), cfg).map_err(|e| e.to_string())?;
+        let cfg = ServerConfig {
+            name: name.to_owned(),
+            port,
+            max_players: 16,
+            discovery: true,
+        };
+        let handle =
+            server::start(Simulation::new_game(data.clone()), cfg).map_err(|e| e.to_string())?;
         let port = handle.port();
         *guard(&self.server) = Some(handle);
         if let Err(e) = self.connect(app, &format!("127.0.0.1:{port}"), name, &data) {
             self.leave();
             return Err(e);
         }
-        Ok(Session { hosting: true, port })
+        Ok(Session {
+            hosting: true,
+            port,
+        })
     }
 
-    pub fn join(&self, app: &AppHandle, data: &GameData, addr: &str, name: &str) -> Result<Session, String> {
+    pub fn join(
+        &self,
+        app: &AppHandle,
+        data: &GameData,
+        addr: &str,
+        name: &str,
+    ) -> Result<Session, String> {
         self.leave();
         self.connect(app, addr.trim(), name, data)?;
-        Ok(Session { hosting: false, port: 0 })
+        Ok(Session {
+            hosting: false,
+            port: 0,
+        })
     }
 }
 

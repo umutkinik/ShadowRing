@@ -37,7 +37,12 @@ pub struct ServerConfig {
 
 impl Default for ServerConfig {
     fn default() -> Self {
-        Self { name: "III World War".into(), port: proto::DEFAULT_PORT, max_players: 16, discovery: true }
+        Self {
+            name: "III World War".into(),
+            port: proto::DEFAULT_PORT,
+            max_players: 16,
+            discovery: true,
+        }
     }
 }
 
@@ -95,7 +100,12 @@ impl Shared {
                 .clients
                 .iter()
                 .filter(|c| !c.dead)
-                .map(|c| PlayerInfo { id: c.id, name: c.name.clone(), country: c.country, host: c.host })
+                .map(|c| PlayerInfo {
+                    id: c.id,
+                    name: c.name.clone(),
+                    country: c.country,
+                    host: c.host,
+                })
                 .collect(),
             max_players: self.max_players,
         }
@@ -109,7 +119,12 @@ impl Shared {
 
     /// Lobi değişti: insan listesini simülasyona işle, herkese duyur.
     fn sync_lobby(&mut self) {
-        let humans: Vec<u16> = self.clients.iter().filter(|c| !c.dead).filter_map(|c| c.country).collect();
+        let humans: Vec<u16> = self
+            .clients
+            .iter()
+            .filter(|c| !c.dead)
+            .filter_map(|c| c.country)
+            .collect();
         self.sim.set_humans(humans);
         let msg = proto::json_frame(kind::LOBBY, &self.lobby());
         self.broadcast(&msg);
@@ -128,7 +143,11 @@ impl Shared {
         if !self.clients.iter().any(|c| c.host) {
             if let Some(c) = self.clients.first_mut() {
                 c.host = true;
-                let w = Welcome { client_id: c.id, host: true, server_name: self.name.clone() };
+                let w = Welcome {
+                    client_id: c.id,
+                    host: true,
+                    server_name: self.name.clone(),
+                };
                 c.send(proto::json_frame(kind::WELCOME, &w));
             }
         }
@@ -205,9 +224,13 @@ pub fn start(mut sim: Simulation, cfg: ServerConfig) -> io::Result<ServerHandle>
     ));
 
     let acc = inner.clone();
-    thread::Builder::new().name("ww3-accept".into()).spawn(move || accept_loop(listener, acc, data_hash))?;
+    thread::Builder::new()
+        .name("ww3-accept".into())
+        .spawn(move || accept_loop(listener, acc, data_hash))?;
     let tick = inner.clone();
-    thread::Builder::new().name("ww3-server-sim".into()).spawn(move || run(tick))?;
+    thread::Builder::new()
+        .name("ww3-server-sim".into())
+        .spawn(move || run(tick))?;
     if cfg.discovery {
         let d = inner.clone();
         let id = discovery::session_id();
@@ -239,13 +262,17 @@ fn accept_loop(listener: TcpListener, inner: Inner, data_hash: u64) {
         match listener.accept() {
             Ok((stream, addr)) => {
                 let inner = inner.clone();
-                let _ = thread::Builder::new().name("ww3-client".into()).spawn(move || {
-                    if let Err(e) = serve_client(stream, inner, data_hash) {
-                        log::debug!("istemci {addr} kapandı: {e}");
-                    }
-                });
+                let _ = thread::Builder::new()
+                    .name("ww3-client".into())
+                    .spawn(move || {
+                        if let Err(e) = serve_client(stream, inner, data_hash) {
+                            log::debug!("istemci {addr} kapandı: {e}");
+                        }
+                    });
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(100)),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(100))
+            }
             Err(e) => {
                 log::warn!("bağlantı kabul edilemedi: {e}");
                 thread::sleep(Duration::from_millis(250));
@@ -310,8 +337,19 @@ fn serve_client(mut stream: TcpStream, inner: Inner, data_hash: u64) -> io::Resu
             layers_key: (u32::MAX, u32::MAX),
             layers_at: now,
         };
-        log::info!("oyuncu katıldı: {} (#{id}){}", c.name, if host { " [ev sahibi]" } else { "" });
-        c.send(proto::json_frame(kind::WELCOME, &Welcome { client_id: id, host, server_name: g.name.clone() }));
+        log::info!(
+            "oyuncu katıldı: {} (#{id}){}",
+            c.name,
+            if host { " [ev sahibi]" } else { "" }
+        );
+        c.send(proto::json_frame(
+            kind::WELCOME,
+            &Welcome {
+                client_id: id,
+                host,
+                server_name: g.name.clone(),
+            },
+        ));
         g.clients.push(c);
         g.sync_lobby();
         id
@@ -320,15 +358,17 @@ fn serve_client(mut stream: TcpStream, inner: Inner, data_hash: u64) -> io::Resu
 
     // Yazıcı: kuyruktaki çerçeveleri sokete döker.
     let mut w = stream.try_clone()?;
-    let writer = thread::Builder::new().name("ww3-client-tx".into()).spawn(move || {
-        use std::io::Write;
-        while let Ok(bytes) = rx.recv() {
-            if w.write_all(&bytes).is_err() {
-                break;
+    let writer = thread::Builder::new()
+        .name("ww3-client-tx".into())
+        .spawn(move || {
+            use std::io::Write;
+            while let Ok(bytes) = rx.recv() {
+                if w.write_all(&bytes).is_err() {
+                    break;
+                }
             }
-        }
-        let _ = w.shutdown(Shutdown::Both);
-    })?;
+            let _ = w.shutdown(Shutdown::Both);
+        })?;
 
     // Okuyucu
     let result = loop {
@@ -357,7 +397,9 @@ fn serve_client(mut stream: TcpStream, inner: Inner, data_hash: u64) -> io::Resu
 }
 
 fn handle(g: &mut Shared, id: u32, k: u8, payload: &[u8]) {
-    let Some(ci) = g.clients.iter().position(|c| c.id == id) else { return };
+    let Some(ci) = g.clients.iter().position(|c| c.id == id) else {
+        return;
+    };
     let (host, country) = (g.clients[ci].host, g.clients[ci].country);
     match k {
         kind::CLAIM => {
@@ -366,7 +408,9 @@ fn handle(g: &mut Shared, id: u32, k: u8, payload: &[u8]) {
             }
         }
         kind::COMMAND => {
-            let Ok(cmd) = serde_json::from_slice::<Command>(payload) else { return };
+            let Ok(cmd) = serde_json::from_slice::<Command>(payload) else {
+                return;
+            };
             match (&cmd, cmd.actor()) {
                 // Tek oyunculu arayüzle uyum: oyuncu atama = ülke sahiplenme.
                 (Command::SetPlayer { country }, _) => return claim_country(g, ci, Some(*country)),
@@ -406,12 +450,16 @@ fn handle(g: &mut Shared, id: u32, k: u8, payload: &[u8]) {
             if payload.len() < 4 {
                 return;
             }
-            let Ok(req) = serde_json::from_slice::<RpcRequest>(&payload[4..]) else { return };
+            let Ok(req) = serde_json::from_slice::<RpcRequest>(&payload[4..]) else {
+                return;
+            };
             // Gizli bilgi sızmasın: diplomasi görünümleri yalnızca kendi ülken için.
             let own = |p: u16| Some(p) == country;
             let body = match req {
                 RpcRequest::Detail { index } => serde_json::to_vec(&g.sim.detail(index as usize)),
-                RpcRequest::Relations { index } => serde_json::to_vec(&g.sim.relations_row(index as usize)),
+                RpcRequest::Relations { index } => {
+                    serde_json::to_vec(&g.sim.relations_row(index as usize))
+                }
                 RpcRequest::WarSummary { player } => serde_json::to_vec(&g.sim.war_summary(player)),
                 RpcRequest::Diplomacy { player, target } if own(player) => {
                     serde_json::to_vec(&g.sim.diplomacy(player, target))
@@ -419,7 +467,9 @@ fn handle(g: &mut Shared, id: u32, k: u8, payload: &[u8]) {
                 RpcRequest::NuclearPreview { player, cell } if own(player) => {
                     serde_json::to_vec(&g.sim.nuclear_preview(player, cell))
                 }
-                RpcRequest::Objectives { player } if own(player) => serde_json::to_vec(&g.sim.objectives(player)),
+                RpcRequest::Objectives { player } if own(player) => {
+                    serde_json::to_vec(&g.sim.objectives(player))
+                }
                 RpcRequest::DiplomacyOverview { player } if own(player) => {
                     serde_json::to_vec(&g.sim.diplomacy_overview(player))
                 }
@@ -468,7 +518,11 @@ fn run(inner: Inner) {
             let due = now.duration_since(last).as_secs_f64() * g.speed.ticks_per_second() + carry;
             last = now;
             let ticks = (due.floor() as u32).min(MAX_CATCHUP_TICKS);
-            carry = if ticks == MAX_CATCHUP_TICKS { 0.0 } else { due - ticks as f64 };
+            carry = if ticks == MAX_CATCHUP_TICKS {
+                0.0
+            } else {
+                due - ticks as f64
+            };
             for _ in 0..ticks {
                 g.sim.step();
             }
@@ -495,26 +549,42 @@ fn emit(g: &mut Shared) {
         let msg = proto::frame(kind::FRAME, &snapshot::encode_events(&events));
         g.broadcast(&msg);
     }
-    let Shared { sim, clients, speed, paused, .. } = g;
+    let Shared {
+        sim,
+        clients,
+        speed,
+        paused,
+        ..
+    } = g;
     let flags = (speed.code(), *paused);
     let (tick, revision) = (sim.state.tick, sim.revision());
     let now = Instant::now();
     for c in clients.iter_mut().filter(|c| !c.dead) {
         let full = c.force_full || revision != c.sent_revision;
         if full || tick != c.sent_tick || flags != c.sent_flags {
-            c.send(proto::frame(kind::FRAME, &snapshot::encode_for(sim, *speed, *paused, full, c.country)));
+            c.send(proto::frame(
+                kind::FRAME,
+                &snapshot::encode_for(sim, *speed, *paused, full, c.country),
+            ));
             c.sent_tick = tick;
             c.sent_revision = revision;
             c.sent_flags = flags;
             c.force_full = false;
         }
-        if tick != c.units_tick && (c.units_tick == u32::MAX || now.duration_since(c.units_at) >= UNITS_INTERVAL) {
-            c.send(proto::frame(kind::FRAME, &snapshot::encode_units(sim, c.country)));
+        if tick != c.units_tick
+            && (c.units_tick == u32::MAX || now.duration_since(c.units_at) >= UNITS_INTERVAL)
+        {
+            c.send(proto::frame(
+                kind::FRAME,
+                &snapshot::encode_units(sim, c.country),
+            ));
             c.units_tick = tick;
             c.units_at = now;
         }
         let key = (sim.state.control_rev, sim.supply_grid().1);
-        if key != c.layers_key && (c.layers_key.0 == u32::MAX || now.duration_since(c.layers_at) >= LAYERS_INTERVAL) {
+        if key != c.layers_key
+            && (c.layers_key.0 == u32::MAX || now.duration_since(c.layers_at) >= LAYERS_INTERVAL)
+        {
             if let Some(bytes) = snapshot::encode_layers_for(sim, c.country) {
                 c.send(proto::frame(kind::FRAME, &bytes));
             }

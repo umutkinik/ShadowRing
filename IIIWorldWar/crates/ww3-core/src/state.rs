@@ -21,17 +21,22 @@ pub enum Resource {
 }
 
 impl Resource {
-    pub const ALL: [Resource; RESOURCE_COUNT] =
-        [Resource::Oil, Resource::Gas, Resource::RareEarth, Resource::Steel, Resource::Food];
+    pub const ALL: [Resource; RESOURCE_COUNT] = [
+        Resource::Oil,
+        Resource::Gas,
+        Resource::RareEarth,
+        Resource::Steel,
+        Resource::Food,
+    ];
 
     /// Başlangıç dünya fiyatı (USD / birim).
     pub const fn base_price(self) -> f64 {
         match self {
-            Resource::Oil => 80_000.0,      // $80/varil × 1000
-            Resource::Gas => 300_000.0,     // $300 / bin m³ × 1000
+            Resource::Oil => 80_000.0,       // $80/varil × 1000
+            Resource::Gas => 300_000.0,      // $300 / bin m³ × 1000
             Resource::RareEarth => 40_000.0, // $40/kg
-            Resource::Steel => 600_000.0,   // $600/t × 1000
-            Resource::Food => 250_000.0,    // $250/t × 1000
+            Resource::Steel => 600_000.0,    // $600/t × 1000
+            Resource::Food => 250_000.0,     // $250/t × 1000
         }
     }
 }
@@ -392,7 +397,12 @@ impl GameDate {
         // 2027-01-01 = Unix gün 20819
         let days = 20_819 + (tick / TICKS_PER_DAY) as i64;
         let (year, month, day) = civil_from_days(days);
-        Self { year, month, day, hour: tick % TICKS_PER_DAY }
+        Self {
+            year,
+            month,
+            day,
+            hour: tick % TICKS_PER_DAY,
+        }
     }
 }
 
@@ -416,10 +426,42 @@ mod tests {
 
     #[test]
     fn dates() {
-        assert_eq!(GameDate::from_tick(0), GameDate { year: 2027, month: 1, day: 1, hour: 0 });
-        assert_eq!(GameDate::from_tick(24 * 31 + 5), GameDate { year: 2027, month: 2, day: 1, hour: 5 });
-        assert_eq!(GameDate::from_tick(24 * 365), GameDate { year: 2028, month: 1, day: 1, hour: 0 });
+        assert_eq!(
+            GameDate::from_tick(0),
+            GameDate {
+                year: 2027,
+                month: 1,
+                day: 1,
+                hour: 0
+            }
+        );
+        assert_eq!(
+            GameDate::from_tick(24 * 31 + 5),
+            GameDate {
+                year: 2027,
+                month: 2,
+                day: 1,
+                hour: 5
+            }
+        );
+        assert_eq!(
+            GameDate::from_tick(24 * 365),
+            GameDate {
+                year: 2028,
+                month: 1,
+                day: 1,
+                hour: 0
+            }
+        );
         // 2028 artık yıl
-        assert_eq!(GameDate::from_tick(24 * (365 + 59)), GameDate { year: 2028, month: 2, day: 29, hour: 0 });
+        assert_eq!(
+            GameDate::from_tick(24 * (365 + 59)),
+            GameDate {
+                year: 2028,
+                month: 2,
+                day: 29,
+                hour: 0
+            }
+        );
     }
 }

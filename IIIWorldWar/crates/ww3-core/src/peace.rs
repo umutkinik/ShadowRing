@@ -47,14 +47,21 @@ pub fn open(st: &mut GameState, nav: &NavGrid, loser: u16, events: &mut Vec<Game
             held[k as usize - 1] += 1;
         }
     }
-    let Some((victor, _)) =
-        held.iter().enumerate().filter(|&(_, &n)| n > 0).max_by_key(|&(i, &n)| (n, std::cmp::Reverse(i)))
+    let Some((victor, _)) = held
+        .iter()
+        .enumerate()
+        .filter(|&(_, &n)| n > 0)
+        .max_by_key(|&(i, &n)| (n, std::cmp::Reverse(i)))
     else {
         return;
     };
     let victor = victor as u16;
     st.conferences.retain(|c| c.loser != loser);
-    st.conferences.push(Conference { loser, victor, deadline: st.tick + DECISION_DAYS * 24 });
+    st.conferences.push(Conference {
+        loser,
+        victor,
+        deadline: st.tick + DECISION_DAYS * 24,
+    });
     events.push(GameEvent::PeaceConference { loser, victor });
 }
 
@@ -70,7 +77,13 @@ fn ai_terms(st: &GameState, nav: &NavGrid, victor: u16, loser: u16) -> Terms {
 
 /// Günlük: yapay zekâ galipler karar verir, süresi dolan insan konferansları kuklayla kapanır;
 /// kuklalar haraç öder.
-pub fn daily(st: &mut GameState, data: &GameData, nav: &NavGrid, humans: &[u16], events: &mut Vec<GameEvent>) {
+pub fn daily(
+    st: &mut GameState,
+    data: &GameData,
+    nav: &NavGrid,
+    humans: &[u16],
+    events: &mut Vec<GameEvent>,
+) {
     let due: Vec<(u16, u16, Terms)> = st
         .conferences
         .iter()
@@ -98,7 +111,8 @@ pub fn daily(st: &mut GameState, data: &GameData, nav: &NavGrid, humans: &[u16],
         st.countries[m as usize].treasury += amount;
     }
     let dead: Vec<bool> = st.countries.iter().map(|c| c.capitulated).collect();
-    st.puppets.retain(|&(p, m)| !dead[p as usize] && !dead[m as usize]);
+    st.puppets
+        .retain(|&(p, m)| !dead[p as usize] && !dead[m as usize]);
 }
 
 fn add_rel(st: &mut GameState, a: u16, b: u16, d: i32) {
@@ -136,7 +150,13 @@ pub fn resolve(
     terms: Terms,
     events: &mut Vec<GameEvent>,
 ) -> bool {
-    let Some(i) = st.conferences.iter().position(|c| c.loser == loser && c.victor == victor) else { return false };
+    let Some(i) = st
+        .conferences
+        .iter()
+        .position(|c| c.loser == loser && c.victor == victor)
+    else {
+        return false;
+    };
     st.conferences.remove(i);
     let n = data.len();
     match terms {
@@ -200,8 +220,15 @@ pub fn resolve(
             restore(st, nav, loser);
             st.puppets.retain(|&(p, _)| p != loser);
             st.puppets.push((loser, victor));
-            st.diplomacy.pacts.retain(|p| !((p.a == loser && p.b == victor) || (p.a == victor && p.b == loser)));
-            st.diplomacy.pacts.push(Pact { a: victor, b: loser, kind: PactKind::Alliance, since: st.tick });
+            st.diplomacy
+                .pacts
+                .retain(|p| !((p.a == loser && p.b == victor) || (p.a == victor && p.b == loser)));
+            st.diplomacy.pacts.push(Pact {
+                a: victor,
+                b: loser,
+                kind: PactKind::Alliance,
+                since: st.tick,
+            });
             set_rel(st, victor, loser, 80);
         }
         Terms::Liberate => {
@@ -209,8 +236,15 @@ pub fn resolve(
             let amount = st.countries[loser as usize].gdp * REPARATIONS;
             st.countries[loser as usize].debt += amount;
             st.countries[victor as usize].treasury += amount;
-            st.diplomacy.pacts.retain(|p| !((p.a == loser && p.b == victor) || (p.a == victor && p.b == loser)));
-            st.diplomacy.pacts.push(Pact { a: victor, b: loser, kind: PactKind::NonAggression, since: st.tick });
+            st.diplomacy
+                .pacts
+                .retain(|p| !((p.a == loser && p.b == victor) || (p.a == victor && p.b == loser)));
+            st.diplomacy.pacts.push(Pact {
+                a: victor,
+                b: loser,
+                kind: PactKind::NonAggression,
+                since: st.tick,
+            });
             set_rel(st, victor, loser, -30);
             for o in 0..n as u16 {
                 if o != victor && o != loser {
@@ -219,7 +253,11 @@ pub fn resolve(
             }
         }
     }
-    events.push(GameEvent::PeaceSettled { victor, loser, terms });
+    events.push(GameEvent::PeaceSettled {
+        victor,
+        loser,
+        terms,
+    });
     true
 }
 

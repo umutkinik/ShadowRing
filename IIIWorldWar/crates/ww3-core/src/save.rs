@@ -54,12 +54,19 @@ pub fn encode(state: &GameState, name: &str, saved_at_ms: f64) -> Result<Vec<u8>
         saved_at_ms,
         tick: state.tick,
         date: GameDate::from_tick(state.tick),
-        player_iso3: state.player.and_then(|p| state.countries.get(p as usize)).map(|c| c.iso3.clone()),
+        player_iso3: state
+            .player
+            .and_then(|p| state.countries.get(p as usize))
+            .map(|c| c.iso3.clone()),
         engine_version: crate::ENGINE_VERSION.to_owned(),
     };
     let header_json = serde_json::to_vec(&header).map_err(|e| SaveError::Corrupt(e.to_string()))?;
-    let body = bincode::serde::encode_to_vec(state, bincode_cfg()).map_err(|e| SaveError::Corrupt(e.to_string()))?;
-    let compressed = ruzstd::encoding::compress_to_vec(body.as_slice(), ruzstd::encoding::CompressionLevel::Fastest);
+    let body = bincode::serde::encode_to_vec(state, bincode_cfg())
+        .map_err(|e| SaveError::Corrupt(e.to_string()))?;
+    let compressed = ruzstd::encoding::compress_to_vec(
+        body.as_slice(),
+        ruzstd::encoding::CompressionLevel::Fastest,
+    );
 
     let mut out = Vec::with_capacity(12 + header_json.len() + compressed.len());
     out.extend_from_slice(&MAGIC);
@@ -79,8 +86,11 @@ fn split(bytes: &[u8]) -> Result<(SaveHeader, &[u8]), SaveError> {
         return Err(SaveError::Version(format));
     }
     let len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-    let header_bytes = bytes.get(12..12 + len).ok_or_else(|| SaveError::Corrupt("başlık kesik".into()))?;
-    let header = serde_json::from_slice(header_bytes).map_err(|e| SaveError::Corrupt(e.to_string()))?;
+    let header_bytes = bytes
+        .get(12..12 + len)
+        .ok_or_else(|| SaveError::Corrupt("başlık kesik".into()))?;
+    let header =
+        serde_json::from_slice(header_bytes).map_err(|e| SaveError::Corrupt(e.to_string()))?;
     Ok((header, &bytes[12 + len..]))
 }
 
@@ -96,8 +106,8 @@ pub fn decode(bytes: &[u8]) -> Result<(SaveHeader, GameState), SaveError> {
         .map_err(|e| SaveError::Corrupt(e.to_string()))?
         .read_to_end(&mut raw)
         .map_err(|e| SaveError::Corrupt(e.to_string()))?;
-    let (state, _) =
-        bincode::serde::decode_from_slice(&raw, bincode_cfg()).map_err(|e| SaveError::Corrupt(e.to_string()))?;
+    let (state, _) = bincode::serde::decode_from_slice(&raw, bincode_cfg())
+        .map_err(|e| SaveError::Corrupt(e.to_string()))?;
     Ok((header, state))
 }
 
@@ -106,7 +116,13 @@ pub fn sanitize_name(name: &str) -> String {
     let s: String = name
         .trim()
         .chars()
-        .map(|c| if c.is_alphanumeric() || " -_.()".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || " -_.()".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let s = s.trim_matches('.').trim();
     let s: String = s.chars().take(64).collect();

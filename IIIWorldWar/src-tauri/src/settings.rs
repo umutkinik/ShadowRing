@@ -48,7 +48,10 @@ pub struct DisplaySettings {
 
 impl Default for DisplaySettings {
     fn default() -> Self {
-        Self { window_mode: WindowMode::Windowed, windowed_size: [1600, 900] }
+        Self {
+            window_mode: WindowMode::Windowed,
+            windowed_size: [1600, 900],
+        }
     }
 }
 
@@ -100,7 +103,13 @@ pub struct InterfaceSettings {
 
 impl Default for InterfaceSettings {
     fn default() -> Self {
-        Self { ui_scale: 0.0, text_scale: 1.15, language: DEFAULT_LANGUAGE.into(), edge_pan: false, camera_pan_speed: 1.0 }
+        Self {
+            ui_scale: 0.0,
+            text_scale: 1.15,
+            language: DEFAULT_LANGUAGE.into(),
+            edge_pan: false,
+            camera_pan_speed: 1.0,
+        }
     }
 }
 
@@ -115,7 +124,11 @@ pub struct AudioSettings {
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self { master: 0.8, music: 0.6, sfx: 0.8 }
+        Self {
+            master: 0.8,
+            music: 0.6,
+            sfx: 0.8,
+        }
     }
 }
 
@@ -168,12 +181,17 @@ fn settings_path(app: &AppHandle) -> tauri::Result<PathBuf> {
 
 /// Ayar dosyasını okur; yoksa ya da bozuksa varsayılanlara döner (oyun asla açılışta çökmez).
 pub fn load(app: &AppHandle) -> GameSettings {
-    let Ok(path) = settings_path(app) else { return GameSettings::default() };
+    let Ok(path) = settings_path(app) else {
+        return GameSettings::default();
+    };
     match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice::<GameSettings>(&bytes)
             .map(GameSettings::sanitized)
             .unwrap_or_else(|e| {
-                log::warn!("ayarlar okunamadı ({}): {e}; varsayılanlar kullanılıyor", path.display());
+                log::warn!(
+                    "ayarlar okunamadı ({}): {e}; varsayılanlar kullanılıyor",
+                    path.display()
+                );
                 GameSettings::default()
             }),
         Err(_) => GameSettings::default(),
@@ -226,9 +244,10 @@ mod tests {
 
     #[test]
     fn partial_json_fills_defaults_and_clamps() {
-        let s: GameSettings =
-            serde_json::from_str(r#"{"graphics":{"renderScale":9,"fpsLimit":5},"display":{"windowMode":"borderless"}}"#)
-                .unwrap();
+        let s: GameSettings = serde_json::from_str(
+            r#"{"graphics":{"renderScale":9,"fpsLimit":5},"display":{"windowMode":"borderless"}}"#,
+        )
+        .unwrap();
         let s = s.sanitized();
         assert_eq!(s.graphics.render_scale, 2.0);
         assert_eq!(s.graphics.fps_limit, 30);

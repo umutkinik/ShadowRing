@@ -73,7 +73,11 @@ pub fn polygon_spans(poly: &Polygon, proj: &Equirect, out: &mut Vec<Span>) {
             let x0 = ((pair[0] - 0.5).ceil() as i64).clamp(0, w);
             let x1 = ((pair[1] - 0.5).ceil() as i64).clamp(0, w);
             if x0 < x1 {
-                out.push(Span { y: (row0 + i as i64) as u32, x0: x0 as u32, x1: x1 as u32 });
+                out.push(Span {
+                    y: (row0 + i as i64) as u32,
+                    x0: x0 as u32,
+                    x1: x1 as u32,
+                });
             }
         }
     }
@@ -106,7 +110,12 @@ mod tests {
     #[test]
     fn square_covers_expected_pixels() {
         // 36x18 raster → 1 piksel = 10°. [-180..-140] x [50..90] = 4x4 piksel.
-        let sq = vec![vec![[-180.0, 90.0], [-140.0, 90.0], [-140.0, 50.0], [-180.0, 50.0]]];
+        let sq = vec![vec![
+            [-180.0, 90.0],
+            [-140.0, 90.0],
+            [-140.0, 50.0],
+            [-180.0, 50.0],
+        ]];
         let buf = raster(&sq, 36, 18);
         assert_eq!(buf.iter().filter(|&&v| v == 1).count(), 16);
         assert_eq!(buf[0], 1);
@@ -116,8 +125,18 @@ mod tests {
 
     #[test]
     fn hole_is_left_empty() {
-        let outer = vec![[-180.0, 90.0], [-120.0, 90.0], [-120.0, 30.0], [-180.0, 30.0]];
-        let hole = vec![[-170.0, 80.0], [-130.0, 80.0], [-130.0, 40.0], [-170.0, 40.0]];
+        let outer = vec![
+            [-180.0, 90.0],
+            [-120.0, 90.0],
+            [-120.0, 30.0],
+            [-180.0, 30.0],
+        ];
+        let hole = vec![
+            [-170.0, 80.0],
+            [-130.0, 80.0],
+            [-130.0, 40.0],
+            [-170.0, 40.0],
+        ];
         let buf = raster(&vec![outer, hole], 36, 18);
         // 6x6 dış - 4x4 delik = 20
         assert_eq!(buf.iter().filter(|&&v| v == 1).count(), 20);
@@ -126,7 +145,11 @@ mod tests {
 
     #[test]
     fn degenerate_polygons_are_ignored() {
-        assert!(raster(&vec![vec![[0.0, 0.0], [1.0, 0.0]]], 36, 18).iter().all(|&v| v == 0));
+        assert!(
+            raster(&vec![vec![[0.0, 0.0], [1.0, 0.0]]], 36, 18)
+                .iter()
+                .all(|&v| v == 0)
+        );
         assert!(raster(&vec![], 36, 18).iter().all(|&v| v == 0));
     }
 }
