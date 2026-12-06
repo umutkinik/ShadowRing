@@ -5,6 +5,25 @@ import type { Speed } from '../sim/backend';
 /** menu: ana menü · pick: yeni oyun, ülke seçimi · playing: oyun */
 export type GamePhase = 'menu' | 'pick' | 'playing';
 
+export interface Cinematic {
+  kind: 'airRaid' | 'nuke';
+  nonce: number;
+  by: number;
+  target: number;
+  cell: number;
+  /** Saldıranın geldiği yön için kaynak nokta [boylam, enlem] */
+  from: [number, number];
+  /** Sahnedeki uçak sayısı (hava harekâtı ya da bombardıman uçağıyla atış) */
+  planes: number;
+  /** Nükleer başlığı taşıyan araç */
+  delivery: 'ballistic' | 'hypersonic' | 'bomber';
+  intercepted: boolean;
+  /** Altyazı: başlık ve envanter satırı */
+  title: string;
+  line: string;
+  detail: string;
+}
+
 export interface SimState {
   backend: 'native' | 'wasm' | null;
   phase: GamePhase;
@@ -50,6 +69,12 @@ export interface SimState {
   nukeTarget: { cell: number; lon: number; lat: number } | null;
   blast: { cell: number; nonce: number } | null;
   researchOpen: boolean;
+  /** Dünya gündemi (en yeni başta), panel durumu ve son okunan haber */
+  news: import('../sim/news').NewsItem[];
+  newsOpen: boolean;
+  newsSeen: number;
+  /** Oynayan sinematik sahne (hava harekâtı / nükleer saldırı) */
+  cinematic: Cinematic | null;
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -85,6 +110,10 @@ export const useSim = create<SimState>()((set) => ({
   nukeTarget: null,
   blast: null,
   researchOpen: false,
+  news: [],
+  newsOpen: false,
+  newsSeen: 0,
+  cinematic: null,
 
   applyFrame: (f) =>
     set(() => ({

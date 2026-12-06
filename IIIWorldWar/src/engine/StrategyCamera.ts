@@ -45,8 +45,32 @@ export class StrategyCamera {
     return THREE.MathUtils.lerp(NEAR_TILT, FAR_TILT, t);
   }
 
+  /** Sinematik çekim: normal eğim yerine sabit, alçak bir açı (karışım 0..1 yumuşatılır). */
+  private cine: { tilt: number; saved: CamState } | null = null;
+  private cineMix = 0;
+
+  /** Sinematik çekime geç: verilen noktaya alçak açıyla yaklaş. Önceki görünüm saklanır. */
+  cinematic(x: number, z: number, distance: number, tilt: number) {
+    this.cine = { tilt, saved: this.cine?.saved ?? { ...this.goal } };
+    this.goal = { x, z, distance };
+  }
+
+  /** Sinematik çekimi bitir, önceki görünüme dön. */
+  endCinematic() {
+    if (!this.cine) return;
+    this.goal = this.cine.saved;
+    this.cine = null;
+    this.clamp(this.goal);
+  }
+
+  get inCinematic() {
+    return this.cine !== null;
+  }
+
+  private cineTilt = NEAR_TILT;
+
   private apply(cam: THREE.PerspectiveCamera, s: CamState) {
-    const tilt = StrategyCamera.tiltFor(s.distance);
+    const tilt = THREE.MathUtils.lerp(StrategyCamera.tiltFor(s.distance), this.cineTilt, this.cineMix);
     cam.position.set(s.x, Math.cos(tilt) * s.distance, s.z + Math.sin(tilt) * s.distance);
     cam.lookAt(s.x, 0, s.z);
     cam.updateMatrixWorld(true);
@@ -145,13 +169,18 @@ export class StrategyCamera {
   }
 
   update(dt: number) {
-    const k = 1 - Math.exp(-dt * 9);
+    // Sinematik geçişler daha yavaş ve yumuşaktır
+    const slow = this.cine !== null || this.cineMix > 0.001;
+    const k = 1 - Math.exp(-dt * (slow ? 2.6 : 9));
     const c = this.cur;
     const g = this.goal;
     const dx = g.x - c.x;
     const dz = g.z - c.z;
     const dd = Math.log(g.distance) - Math.log(c.distance);
-    if (Math.abs(dx) + Math.abs(dz) + Math.abs(dd) < 1e-5) {
+    if (this.cine) this.cineTilt = this.cine.tilt;
+    const dm = (this.cine ? 1 : 0) - this.cineMix;
+    this.cineMix = Math.abs(dm) < 1e-3 ? (this.cine ? 1 : 0) : this.cineMix + dm * k;
+    if (Math.abs(dx) + Math.abs(dz) + Math.abs(dd) + Math.abs(dm) < 1e-5) {
       this.moved = this.dirty;
       this.dirty = false;
       return;

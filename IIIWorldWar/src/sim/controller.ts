@@ -12,7 +12,9 @@ import { cityName, cityNear } from './cities';
 import { steam } from '../ipc/steam';
 import { initMultiplayer, mp } from './multiplayer';
 import { useMp } from '../store/mpStore';
-import { countryName, normalizeLanguage, translator, type MessageKey } from '../i18n';
+import { countryName, formatNumber, normalizeLanguage, translator, type MessageKey } from '../i18n';
+import { NEWS_LIMIT, toNews, type NewsItem } from './news';
+import { cellCenter } from '../engine/NukeLayer';
 
 const t = () => translator(normalizeLanguage(useGame.getState().settings.interface.language));
 
@@ -110,6 +112,113 @@ function describeEvent(e: GameEvent): string {
 
 export { describeEvent };
 
+// ---------------------------------------------------------------- sinematik sahneler
+
+const RAID_COOLDOWN_TICKS = 24 * 30; // aynı hedef için oyun içi 30 gün
+const CINE_GAP_MS = 40_000; // iki hava harekâtı sahnesi arasında gerçek süre
+let cinePending = false;
+let lastCineEnd = -1e9;
+const raidShown = new Map<number, number>();
+
+type StrikeEvent = Extract<GameEvent, { type: 'nuclearStrike' | 'airRaid' }>;
+
+/**
+ * Olay için sinematik sahne başlatmayı dener. `true` dönerse sahne oynayacaktır (nükleer
+ * patlama sahnenin içinde, füze düştüğü anda tetiklenir).
+ */
+function tryCinematic(e: StrikeEvent): boolean {
+  const g = useGame.getState();
+  const s = useSim.getState();
+  if (!g.settings.interface.cinematics || !backend) return false;
+  if (s.phase !== 'playing' || s.pauseMenuOpen || s.cinematic || cinePending || s.endScreen) return false;
+  if (e.type === 'airRaid') {
+    if (performance.now() - lastCineEnd < CINE_GAP_MS) return false;
+    const last = raidShown.get(e.cell);
+    if (last !== undefined && s.tick - last < RAID_COOLDOWN_TICKS && s.tick >= last) return false;
+    raidShown.set(e.cell, s.tick);
+  }
+  cinePending = true;
+  const tr = t();
+  const lang = normalizeLanguage(g.settings.interface.language);
+  const name = (i: number) => (g.countries[i] ? countryName(g.countries[i], lang) : '?');
+  const city = cityNear(e.cell, g.countries[e.target]?.iso3);
+  const where = city ? `${cityName(city, lang)}, ${name(e.target)}` : name(e.target);
+  const from = g.countries[e.by]?.label ?? cellCenter(e.cell);
+  void backend
+    .detail(e.by)
+    .then((d) => {
+      const eq = d?.equipment;
+      const fighters = Math.floor(eq?.fighters ?? 0);
+      const squad = Math.min(9, Math.max(3, 2 + Math.round(Math.log2(fighters / 25 + 1))));
+      const base = { nonce: performance.now(), by: e.by, target: e.target, cell: e.cell, from: from as [number, number] };
+      const line = `${name(e.by)} → ${where}`;
+      if (e.type === 'airRaid') {
+        useSim.setState({
+          cinematic: {
+            ...base,
+            kind: 'airRaid',
+            planes: squad,
+            delivery: 'bomber',
+            intercepted: false,
+            title: tr('cine.airRaid'),
+            line,
+            detail: tr('cine.airDetail', { n: squad, f: formatNumber(fighters, lang) }),
+          },
+        });
+        return;
+      }
+      const delivery = (eq?.hypersonic ?? 0) >= 1 ? 'hypersonic' : (eq?.ballistic_missiles ?? 0) >= 1 ? 'ballistic' : 'bomber';
+      const stock = Math.floor(delivery === 'hypersonic' ? (eq?.hypersonic ?? 0) : delivery === 'ballistic' ? (eq?.ballistic_missiles ?? 0) : fighters);
+      useSim.setState({
+        cinematic: {
+          ...base,
+          kind: 'nuke',
+          planes: delivery === 'bomber' ? (fighters >= 50 ? 3 : 1) : 0,
+          delivery,
+          intercepted: e.intercepted,
+          title: tr(e.intercepted ? 'cine.nukeIntercepted' : 'cine.nuke'),
+          line,
+          detail: tr(`cine.del.${delivery}` as MessageKey, {
+            n: formatNumber(stock, lang),
+            w: formatNumber(Math.floor(eq?.nuclear_warheads ?? 0), lang),
+          }),
+        },
+      });
+    })
+    .catch(() => {
+      // Envanter okunamadı: sahnesiz devam (patlama hemen gösterilir)
+      if (e.type === 'nuclearStrike' && !e.intercepted) {
+        useSim.setState({ blast: { cell: e.cell, nonce: performance.now() } });
+        audio.play('nuke');
+      }
+    })
+    .finally(() => {
+      cinePending = false;
+    });
+  return true;
+}
+
+/** Sahne boyunca tek oyunculu oyunu durdurur, bitince kaldığı yerden sürdürür. */
+function bindCinematicPause() {
+  let resume = false;
+  useSim.subscribe((s, p) => {
+    if (s.cinematic === p.cinematic) return;
+    if (s.cinematic && !p.cinematic) {
+      resume = !s.paused && !useMp.getState().active;
+      if (resume) void backend?.setPaused(true);
+    } else if (!s.cinematic && p.cinematic) {
+      lastCineEnd = performance.now();
+      if (resume && s.phase === 'playing' && !s.pauseMenuOpen) void backend?.setPaused(false);
+      resume = false;
+    }
+  });
+}
+
+// Hata ayıklama / otomatik test kancası: adres çubuğunda ?debug varsa store'lar pencereye açılır.
+if (typeof window !== 'undefined' && window.location.search.includes('debug')) {
+  (window as unknown as { __ww3: unknown }).__ww3 = { useSim, useGame };
+}
+
 export async function initSim(countries: CountryMeta[], raster: IdRaster) {
   backend = await createBackend(countries, raster);
   useSim.setState({ backend: backend.kind });
@@ -136,6 +245,9 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
           const tick = s.tick;
           useSim.setState({ eventLog: [...m.events.map((event) => ({ event, tick })).reverse(), ...s.eventLog].slice(0, 50) });
           const p = s.player;
+          // Dünya gündemi: bildirimlerden bağımsız, dünyadaki her önemli olay kayda geçer
+          const fresh = m.events.map((e) => toNews(e, tick, p, s.playerWars)).filter((n): n is NewsItem => n !== null);
+          if (fresh.length) useSim.setState({ news: [...fresh.reverse(), ...s.news].slice(0, NEWS_LIMIT) });
           for (const e of m.events) {
             // Steam başarımları
             if (e.type === 'warDeclared' && (e.attacker === p || e.defender === p)) steam.unlock('FIRST_WAR');
@@ -148,10 +260,11 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
             if ((e.type === 'warThreat' || e.type === 'offerReceived') && e.to !== p) continue;
             if ((e.type === 'objectiveCompleted' || e.type === 'victory') && e.country !== p) continue;
             if (e.type === 'peaceConference' && e.victor !== p) continue; // sonucu ayrıca duyurulur
-            if (e.type === 'nuclearStrike') {
+            if (e.type === 'nuclearStrike' && !tryCinematic(e)) {
               if (!e.intercepted) useSim.setState({ blast: { cell: e.cell, nonce: performance.now() } });
               audio.play(e.intercepted ? 'alert' : 'nuke');
             }
+            if (e.type === 'airRaid' && (e.by === p || e.target === p)) tryCinematic(e);
             if (e.type === 'researchDone' && e.country !== p) continue;
             if (e.type === 'decision') continue; // karar ekranı kendisi açılır
             // Hava / deniz harekâtı: yalnızca oyuncuyu ilgilendirenler
@@ -226,6 +339,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
       console.error(e);
     }
   });
+  bindCinematicPause();
   await backend.newGame();
   await steam.init();
   await initMultiplayer(
@@ -233,7 +347,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
       // Sunucu kapandı / bağlantı koptu: ana menüye dön, yerel simülasyonu geri getir.
       toast(t()('mp.closed', { x: why }), 'error');
       useGame.getState().select(0);
-      useSim.setState({ phase: 'menu', pauseMenuOpen: false, selectedUnits: [], eventLog: [] });
+      useSim.setState({ phase: 'menu', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null });
       void backend?.newGame();
     },
     (code) => toast(t()(code === 'country_taken' ? 'mp.err.countryTaken' : 'mp.err.connect', { x: code }), 'error'),
@@ -292,7 +406,7 @@ function hostOnly() {
 
 function enterPick() {
   useGame.getState().select(0);
-  useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], player: -1 });
+  useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null, player: -1 });
 }
 
 export const sim = {
@@ -320,7 +434,7 @@ export const sim = {
   async newGame() {
     await need().newGame();
     useGame.getState().select(0);
-    useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [] });
+    useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null });
   },
 
   async playAs(index: number) {
@@ -398,7 +512,7 @@ export const sim = {
   async load(id: string) {
     await need().load(id);
     useGame.getState().select(0);
-    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [] });
+    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null });
     // Menünün kapanması "devam" tetiklemesin: yüklenen oyun duraklatılmış başlar.
     await need().setPaused(true);
   },

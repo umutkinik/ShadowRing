@@ -10,7 +10,7 @@ export interface AudioVolumes {
   sfx: number;
 }
 
-type Sfx = 'nuke' | 'click' | 'order' | 'select' | 'war' | 'peace' | 'trained' | 'accept' | 'reject' | 'alert';
+type Sfx = 'bomb' | 'jet' | 'nuke' | 'click' | 'order' | 'select' | 'war' | 'peace' | 'trained' | 'accept' | 'reject' | 'alert';
 
 // Re minör çevresinde ağır, askeri bir akor dizisi (MIDI kökleri + aralıklar)
 const PROGRESSION: [number, number[]][] = [
@@ -361,6 +361,15 @@ class AudioEngine {
         this.boom(t + 0.35, 0.8);
         this.noiseHit(t, 5.0, 0.6, 90, 'lowpass', this.sfxBus);
         this.tone(55, t, 4.5, 0.5, 'sine', 24);
+        break;
+      case 'bomb':
+        this.boom(t, 0.55);
+        this.noiseHit(t, 1.1, 0.35, 240, 'lowpass', this.sfxBus);
+        break;
+      case 'jet':
+        // Yaklaşıp uzaklaşan jet uğultusu
+        this.noiseHit(t, 5.5, 0.22, 700, 'bandpass', this.sfxBus);
+        this.tone(190, t, 5.0, 0.07, 'sawtooth', 120);
         break;
       case 'alert':
         this.tone(880, t, 0.12, 0.1, 'square');

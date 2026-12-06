@@ -21,6 +21,8 @@ import { StrategyCamera } from './StrategyCamera';
 import { WorldMap } from './WorldMap';
 import { RiverLayer } from './RiverLayer';
 import { NukeLayer } from './NukeLayer';
+import { CinematicLayer } from './CinematicLayer';
+import { audio } from '../audio/audio';
 import { lonLatToCell } from '../sim/types';
 import { UnitLayer, type FlagAtlas } from './UnitLayer';
 import { loadUnitModels } from './unitModels';
@@ -37,11 +39,16 @@ export interface EngineAssets {
 }
 
 const DRAG_THRESHOLD_PX = 4;
+/** Hava kanadı birim türü (UNIT_KINDS sırası) */
+const AIR_KIND = 4;
+const CINE_DISTANCE = 9;
+const CINE_TILT = THREE.MathUtils.degToRad(61);
 const EDGE_PAN_PX = 6;
 
 export class Engine {
   private readonly rivers: RiverLayer;
   private readonly nukes: NukeLayer;
+  private readonly cine: CinematicLayer;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly cam: StrategyCamera;
@@ -124,8 +131,12 @@ export class Engine {
     this.units = new UnitLayer(assets.countries, assets.flags, (x, z) => this.map.heightAt(x, z));
     this.scene.add(this.units.group);
     // Meshy modelleri (varsa) açılışı bekletmeden arka planda yüklenip takılır.
+    this.cine = new CinematicLayer((x, z) => this.map.heightAt(x, z));
+    this.scene.add(this.cine.group);
     void loadUnitModels().then((models) => {
       for (const [kind, m] of models) this.units.setModel(kind, m.geometry, m.material);
+      const air = models.get(AIR_KIND);
+      if (air) this.cine.setPlaneModel(air.geometry, air.material, Math.PI / 2);
       if (models.size) console.info(`birim modelleri: ${models.size} Meshy modeli yüklendi`);
     });
     this.navHome = new Uint16Array(NAV_W * NAV_H);
@@ -240,6 +251,24 @@ export class Engine {
         }
         if (st.playerDetail !== prev.playerDetail && st.playerDetail) this.nukes.setScars(st.playerDetail.nuked);
         if (st.blast !== prev.blast && st.blast) this.nukes.blast(st.blast.cell, performance.now() / 1000);
+        if (st.cinematic !== prev.cinematic) {
+          this.fogDirty = true;
+          if (st.cinematic) {
+            this.cine.begin(st.cinematic, performance.now() / 1000);
+            // Nükleer sahnede mantar bulutu kadraja sığsın diye daha uzaktan, hedef alt yarıda
+            const nuke = st.cinematic.kind === 'nuke';
+            this.cam.cinematic(this.cine.focus.x, this.cine.focus.y - (nuke ? 2.4 : 0.5), nuke ? 15 : CINE_DISTANCE, CINE_TILT);
+            this.keys.clear();
+            this.drag = null;
+            audio.play(st.cinematic.planes > 0 ? 'jet' : 'alert');
+          } else {
+            // Bitti ya da atlandı: patlama henüz gösterilmediyse şimdi göster
+            const c = prev.cinematic;
+            if (c && c.kind === 'nuke' && !c.intercepted && !this.cine.detonated) this.detonate(c.cell);
+            this.cine.end();
+            this.cam.endCinematic();
+          }
+        }
         if (st.nukeTargeting !== prev.nukeTargeting) this.canvas.style.cursor = st.nukeTargeting ? 'crosshair' : '';
         if (st.units !== prev.units && st.units) {
           this.units.setFrame(st.units);
@@ -374,7 +403,8 @@ export class Engine {
         }
       }
     }
-    this.map.setFog(this.fog);
+    // Sinematik sahnede hedef bölge sisin altında kalmasın
+    this.map.setFog(s.cinematic ? null : this.fog);
   }
 
   /** Birim komutları oyuncu oynarken etkindir. */
@@ -539,7 +569,13 @@ export class Engine {
     return { id: this.map.idAt(p.x, p.z), lonLat: worldToLonLat(p.x, p.z) };
   }
 
+  private detonate(cell: number) {
+    useSim.setState({ blast: { cell, nonce: performance.now() } });
+    audio.play('nuke');
+  }
+
   private handleContinuousInput(dt: number) {
+    if (this.cam.inCinematic) return;
     const k = this.keys;
     let dx = 0;
     let dz = 0;
@@ -591,6 +627,13 @@ export class Engine {
     if (this.fogDirty) this.updateFog();
     this.rivers.update(this.cam.distance, useGame.getState().mapMode === 'terrain');
     this.nukes.update(now / 1000, this.cam.distance);
+    if (this.cine.active) {
+      const c = useSim.getState().cinematic;
+      const tick = this.cine.update(performance.now() / 1000, this.cam.camera);
+      if (tick.impact && c) this.detonate(c.cell);
+      if (tick.boom) audio.play('bomb');
+      if (tick.done) useSim.setState({ cinematic: null });
+    }
     this.units.update(
       this.cam.camera,
       this.cam.distance,
@@ -629,6 +672,7 @@ export class Engine {
     this.composer.dispose();
     this.map.dispose();
     this.units.dispose();
+    this.cine.dispose();
     this.boxEl.remove();
     this.renderer.dispose();
   }

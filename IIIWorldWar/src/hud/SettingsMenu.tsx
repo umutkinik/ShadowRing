@@ -347,6 +347,16 @@ export function SettingsMenu() {
                   format={(v) => `${v.toFixed(2)}×`}
                 />
               </Field>
+              <Field label={t('interface.cinematics')} hint={t('interface.cinematics.hint')}>
+                <Choice
+                  value={d.interface.cinematics ? 1 : 0}
+                  onChange={(v) => patch('interface', { cinematics: v === 1 })}
+                  options={[
+                    { value: 1, label: t('settings.on') },
+                    { value: 0, label: t('settings.off') },
+                  ]}
+                />
+              </Field>
               <Field label={t('interface.edgePan')} hint={t('interface.edgePan.hint')}>
                 <Choice
                   value={d.interface.edgePan ? 1 : 0}

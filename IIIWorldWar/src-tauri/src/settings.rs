@@ -99,6 +99,8 @@ pub struct InterfaceSettings {
     pub language: String,
     pub edge_pan: bool,
     pub camera_pan_speed: f32,
+    /// Hava harekâtı ve nükleer saldırılarda kısa sinematik sahne.
+    pub cinematics: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -109,6 +111,7 @@ impl Default for InterfaceSettings {
             language: DEFAULT_LANGUAGE.into(),
             edge_pan: false,
             camera_pan_speed: 1.0,
+            cinematics: true,
         }
     }
 }

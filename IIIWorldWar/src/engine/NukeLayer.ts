@@ -70,11 +70,13 @@ const BLAST_FRAG = /* glsl */ `
     // Soğuyan bulutun içinde hâlâ kızaran damarlar
     col += vec3(2.2, 0.6, 0.1) * pow(n2, 2.2) * (1.0 - smoothstep(0.4, 0.95, t)) * body;
     // İlk an: her şeyi yutan beyaz parlama + hale
-    float flash = (1.0 - smoothstep(0.0, 0.07, t)) * (1.0 - smoothstep(0.0, 1.3, length(p)));
-    float halo = (1.0 - smoothstep(0.0, 0.3, t)) * (1.0 - smoothstep(0.2, 1.4, length(p - vec2(0.0, capY)))) * 0.5;
+    float flash = (1.0 - smoothstep(0.0, 0.07, t)) * (1.0 - smoothstep(0.0, 0.98, length(p)));
+    float halo = (1.0 - smoothstep(0.0, 0.3, t)) * (1.0 - smoothstep(0.2, 0.95, length(p - vec2(0.0, capY * 0.5)))) * 0.5;
     col += vec3(3.5) * flash + vec3(1.8, 1.0, 0.4) * halo;
     float fade = 1.0 - smoothstep(0.72, 1.0, t);
     float a = max(max(body * fade, flash), halo);
+    // Dörtgenin kenarında tam saydamlığa in (aksi halde parlama kare olarak görünür)
+    a *= 1.0 - smoothstep(0.78, 1.0, max(abs(p.x), abs(p.y)));
     if (a < 0.01) discard;
     gl_FragColor = vec4(col, a);
     #include <colorspace_fragment>

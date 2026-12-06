@@ -49,6 +49,8 @@ export interface GameSettings {
     language: string;
     edgePan: boolean;
     cameraPanSpeed: number;
+    /** Hava harekâtı ve nükleer saldırılarda kısa sinematik sahne oynat */
+    cinematics: boolean;
   };
   audio: { master: number; music: number; sfx: number };
 }
@@ -64,7 +66,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     fpsLimit: 0,
     showFps: false,
   },
-  interface: { uiScale: 0, textScale: 1.15, language: 'en', edgePan: false, cameraPanSpeed: 1 },
+  interface: { uiScale: 0, textScale: 1.15, language: 'en', edgePan: false, cameraPanSpeed: 1, cinematics: true },
   audio: { master: 0.8, music: 0.6, sfx: 0.8 },
 };
 

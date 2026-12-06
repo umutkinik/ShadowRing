@@ -603,6 +603,12 @@ export class UnitLayer {
   }
 
   /** Kodla üretilen yedek modeli gerçek (Meshy) modelle değiştirir. */
+  /** Bir birim türünün modeli (sinematik sahneler aynı modeli paylaşır). */
+  modelOf(kind: number): { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] } {
+    const m = this.models[kind];
+    return { geometry: m.geometry, material: m.material };
+  }
+
   setModel(kind: number, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) {
     const old = this.models[kind];
     if (!old) return;

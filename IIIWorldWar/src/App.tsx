@@ -19,6 +19,8 @@ import { ResearchPanel } from './hud/Research';
 import { MultiplayerDialog } from './hud/Multiplayer';
 import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
+import { NewsPanel, NewsTicker } from './hud/News';
+import { CinematicOverlay } from './hud/Cinematic';
 import { sim } from './sim/controller';
 import { toast, useSim } from './store/simStore';
 import { saveSettings } from './ipc/bridge';
@@ -88,6 +90,7 @@ function useHotkeys() {
         else if (useMp.getState().dialogOpen) useMp.setState({ dialogOpen: false });
         else if (s.saveDialog) useSim.setState({ saveDialog: null });
         else if (s.researchOpen) useSim.setState({ researchOpen: false });
+        else if (s.newsOpen) useSim.setState({ newsOpen: false });
         else if (s.nukeTargeting || s.nukeTarget) useSim.setState({ nukeTargeting: false, nukeTarget: null });
         else if (s.confirmWar !== null) useSim.setState({ confirmWar: null });
         else if (s.selectedUnits.length) useSim.setState({ selectedUnits: [] });
@@ -181,16 +184,19 @@ export default function App() {
   usePauseMenuFreeze();
   useAudio();
   const ready = useGame((s) => s.stage === 'ready');
+  const cinematic = useSim((s) => s.cinematic !== null);
 
   return (
     <main className="relative h-full w-full">
       <MapViewport />
       {ready && (
-        <div className="pointer-events-none absolute inset-0">
+        <div className={`pointer-events-none absolute inset-0 ${cinematic ? 'hud-cinematic' : ''}`}>
           <TopBar />
           <PickBanner />
           <CountryPanel />
           <StatusBar />
+          <NewsTicker />
+          <NewsPanel />
           <MapLegend />
           <MapModeBar />
           <ArmyBar />
@@ -212,6 +218,7 @@ export default function App() {
           <Toast />
         </div>
       )}
+      {ready && <CinematicOverlay />}
       <LoadingScreen />
     </main>
   );

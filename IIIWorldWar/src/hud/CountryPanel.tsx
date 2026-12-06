@@ -455,7 +455,7 @@ export function CountryPanel() {
 
   return (
     <aside
-      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-8.5rem)] w-[min(calc(25rem*var(--panel-scale,1)),44vw)] flex-col overflow-hidden"
+      className="hud-panel pointer-events-auto absolute start-2 top-16 flex max-h-[calc(100vh-9.9rem)] w-[min(calc(25rem*var(--panel-scale,1)),44vw)] flex-col overflow-hidden"
       data-testid="country-panel"
     >
       {/* Başlık şeridi: bayrak + ad */}

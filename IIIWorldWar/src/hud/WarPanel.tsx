@@ -65,7 +65,9 @@ export function WarPanel() {
   const phase = useSim((s) => s.phase);
   const fronts = useSim((s) => s.warSummary);
   const units = useSim((s) => s.units);
-  const log = useSim((s) => s.eventLog);
+  const news = useSim((s) => s.news);
+  // Yalnızca oyuncuyu ilgilendiren haberler (başkalarının araştırması vb. burada görünmez)
+  const log = useMemo(() => news.filter((n) => n.mine).slice(0, 4), [news]);
   const countries = useGame((s) => s.countries);
   const focusCountry = useGame((s) => s.focusCountry);
   const [open, setOpen] = useState(true);
@@ -144,8 +146,8 @@ export function WarPanel() {
             <div>
               <div className="hud-title px-1 pb-1 text-[calc(0.7rem*var(--text-scale,1))]">{t('warpanel.events')}</div>
               <ul className="space-y-0.5 px-1 text-[calc(0.72rem*var(--text-scale,1))] text-olive-400">
-                {log.slice(0, 4).map((l, i) => (
-                  <li key={`${l.tick}-${i}`} className={i === 0 ? 'text-ink-100' : ''}>
+                {log.map((l, i) => (
+                  <li key={l.id} className={i === 0 ? 'text-ink-100' : ''}>
                     {describeEvent(l.event)}
                   </li>
                 ))}
