@@ -603,6 +603,12 @@ export class UnitLayer {
   }
 
   /** Kodla üretilen yedek modeli gerçek (Meshy) modelle değiştirir. */
+  /** Birlik sayaçlarını (bayraklı kutular) göster / gizle — sinematik sahnede gizlenir. */
+  setCountersVisible(v: boolean) {
+    this.counters.visible = v;
+    this.lines.visible = v;
+  }
+
   /** Bir birim türünün modeli (sinematik sahneler aynı modeli paylaşır). */
   modelOf(kind: number): { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] } {
     const m = this.models[kind];

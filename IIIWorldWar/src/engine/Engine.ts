@@ -253,6 +253,7 @@ export class Engine {
         if (st.blast !== prev.blast && st.blast) this.nukes.blast(st.blast.cell, performance.now() / 1000);
         if (st.cinematic !== prev.cinematic) {
           this.fogDirty = true;
+          this.units.setCountersVisible(!st.cinematic);
           if (st.cinematic) {
             this.cine.begin(st.cinematic, performance.now() / 1000);
             // Nükleer sahnede mantar bulutu kadraja sığsın diye daha uzaktan, hedef alt yarıda

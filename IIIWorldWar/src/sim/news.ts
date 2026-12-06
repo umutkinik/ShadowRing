@@ -100,3 +100,28 @@ export function toNews(e: GameEvent, tick: number, player: number, wars: number[
 }
 
 export const NEWS_LIMIT = 400;
+
+// ---- kayıt: gündem kayıt dosyasına değil, kayıt kimliğiyle tarayıcı deposuna yazılır
+// (kayıt biçimini değiştirmemek için). Kayıt başına son 200 haber tutulur.
+
+const KEY = (saveId: string) => `ww3.news.${saveId}`;
+
+export function storeNews(saveId: string, news: NewsItem[]) {
+  try {
+    localStorage.setItem(KEY(saveId), JSON.stringify(news.slice(0, 200)));
+  } catch {
+    // depo dolu / kapalı: gündem bu kayıtla saklanmaz
+  }
+}
+
+export function restoreNews(saveId: string): NewsItem[] {
+  try {
+    const raw = localStorage.getItem(KEY(saveId));
+    const items = raw ? (JSON.parse(raw) as NewsItem[]) : [];
+    if (!Array.isArray(items)) return [];
+    for (const n of items) nextId = Math.max(nextId, n.id + 1);
+    return items;
+  } catch {
+    return [];
+  }
+}

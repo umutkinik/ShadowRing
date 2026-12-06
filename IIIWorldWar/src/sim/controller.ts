@@ -13,7 +13,7 @@ import { steam } from '../ipc/steam';
 import { initMultiplayer, mp } from './multiplayer';
 import { useMp } from '../store/mpStore';
 import { countryName, formatNumber, normalizeLanguage, translator, type MessageKey } from '../i18n';
-import { NEWS_LIMIT, toNews, type NewsItem } from './news';
+import { NEWS_LIMIT, restoreNews, storeNews, toNews, type NewsItem } from './news';
 import { cellCenter } from '../engine/NukeLayer';
 
 const t = () => translator(normalizeLanguage(useGame.getState().settings.interface.language));
@@ -114,6 +114,8 @@ export { describeEvent };
 
 // ---------------------------------------------------------------- sinematik sahneler
 
+/** Hava kanadı birim türü (UNIT_KINDS sırası) */
+const AIR_WING = 4;
 const RAID_COOLDOWN_TICKS = 24 * 30; // aynı hedef için oyun içi 30 gün
 const CINE_GAP_MS = 40_000; // iki hava harekâtı sahnesi arasında gerçek süre
 let cinePending = false;
@@ -148,7 +150,10 @@ function tryCinematic(e: StrikeEvent): boolean {
     .detail(e.by)
     .then((d) => {
       const eq = d?.equipment;
-      const fighters = Math.floor(eq?.fighters ?? 0);
+      // Envanter = depodaki uçaklar + hava kanatlarına dağıtılmış olanlar
+      const wings = d?.units?.[AIR_WING] ?? 0;
+      const perWing = d?.unitCards?.[AIR_WING]?.equipment.find((x) => x[0] === 'fighters')?.[1] ?? 36;
+      const fighters = Math.floor((eq?.fighters ?? 0) + wings * perWing);
       const squad = Math.min(9, Math.max(3, 2 + Math.round(Math.log2(fighters / 25 + 1))));
       const base = { nonce: performance.now(), by: e.by, target: e.target, cell: e.cell, from: from as [number, number] };
       const line = `${name(e.by)} → ${where}`;
@@ -212,11 +217,6 @@ function bindCinematicPause() {
       resume = false;
     }
   });
-}
-
-// Hata ayıklama / otomatik test kancası: adres çubuğunda ?debug varsa store'lar pencereye açılır.
-if (typeof window !== 'undefined' && window.location.search.includes('debug')) {
-  (window as unknown as { __ww3: unknown }).__ww3 = { useSim, useGame };
 }
 
 export async function initSim(countries: CountryMeta[], raster: IdRaster) {
@@ -483,6 +483,7 @@ export const sim = {
 
   async save(name: string) {
     const info = await need().save(name);
+    storeNews(info.id, useSim.getState().news);
     toast(t()('save.saved', { name: info.header.name }));
     return info;
   },
@@ -512,8 +513,14 @@ export const sim = {
   async load(id: string) {
     await need().load(id);
     useGame.getState().select(0);
-    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null });
+    const news = restoreNews(id);
+    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [], news, newsSeen: news[0]?.id ?? 0, newsOpen: false, cinematic: null });
     // Menünün kapanması "devam" tetiklemesin: yüklenen oyun duraklatılmış başlar.
     await need().setPaused(true);
   },
 };
+
+// Hata ayıklama / otomatik test kancası: adres çubuğunda ?debug varsa store'lar pencereye açılır.
+if (typeof window !== 'undefined' && window.location.search.includes('debug')) {
+  (window as unknown as { __ww3: unknown }).__ww3 = { useSim, useGame, sim };
+}
