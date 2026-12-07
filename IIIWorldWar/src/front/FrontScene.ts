@@ -154,32 +154,78 @@ function softDot(inner: string, outer: string): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-/** Düşük poligonlu piyade (yüz +z, taban y=0, boy ≈ 1,8). Renk: beyaz kumaş (örnek rengiyle boyanır). */
-function soldierGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, color: [number, number, number]) => {
-    geo.translate(x, y, z);
-    const n = geo.attributes.position.count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set(color, i * 3);
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    parts.push(geo.toNonIndexed());
-  };
-  const cloth: [number, number, number] = [1, 1, 1];
-  add(new THREE.BoxGeometry(0.2, 0.8, 0.22), -0.13, 0.4, 0, [0.8, 0.8, 0.8]);
-  add(new THREE.BoxGeometry(0.2, 0.8, 0.22), 0.13, 0.4, 0, [0.8, 0.8, 0.8]);
-  add(new THREE.BoxGeometry(0.46, 0.66, 0.28), 0, 1.13, 0, cloth);
-  // Kollar tüfeği tutacak şekilde öne uzanır
-  add(new THREE.BoxGeometry(0.13, 0.13, 0.5).rotateY(0.35), -0.2, 1.3, 0.28, cloth);
-  add(new THREE.BoxGeometry(0.13, 0.13, 0.42).rotateY(-0.2), 0.24, 1.3, 0.22, cloth);
-  // Sırt çantası
-  add(new THREE.BoxGeometry(0.34, 0.4, 0.16), 0, 1.18, -0.2, [0.7, 0.72, 0.6]);
-  add(new THREE.SphereGeometry(0.15, 8, 6), 0, 1.6, 0.02, [1.25, 1.0, 0.82]);
-  add(new THREE.SphereGeometry(0.19, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.63, 0.02, [0.42, 0.44, 0.36]);
-  add(new THREE.BoxGeometry(0.06, 0.06, 0.95), 0.2, 1.28, 0.42, [0.16, 0.14, 0.12]);
-  const g = mergeGeometries(parts)!;
-  g.computeVertexNormals();
+type RGB = [number, number, number];
+
+function paint(geo: THREE.BufferGeometry, color: RGB): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set(color, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
+}
+
+interface SoldierParts {
+  /** Gövde + baş + miğfer + sırt çantası; eksen kalçada (y=0), yüz +z */
+  body: THREE.BufferGeometry;
+  /** Kol: eksen omuzda, aşağı uzanır */
+  arm: THREE.BufferGeometry;
+  /** Bacak: eksen kalçada, aşağı uzanır (postal dahil) */
+  leg: THREE.BufferGeometry;
+  /** Tüfek: eksen kabzada, +z yönünde uzanır */
+  rifle: THREE.BufferGeometry;
+}
+
+// Eklem konumları (kök = ayak tabanı, birimler metreye yakın)
+const HIP_Y = 0.92;
+const SHOULDER_Y = 0.5; // kalçadan yukarı
+const SHOULDER_X = 0.25;
+const HIP_X = 0.11;
+
+/** Eklemli piyade parçaları. Kumaş ve miğfer rengi tarafa göre köşe renklerine işlenir. */
+function soldierParts(cloth: RGB, helmet: RGB): SoldierParts {
+  const dark = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+  const skin: RGB = [0.78, 0.6, 0.47];
+  const body = mergeGeometries([
+    // Gövde: belde dar, omuzda geniş
+    paint(new THREE.CylinderGeometry(0.2, 0.16, 0.56, 8).scale(1.25, 1, 0.8).translate(0, 0.28, 0), cloth),
+    // Yelek / teçhizat
+    paint(new THREE.BoxGeometry(0.36, 0.3, 0.3).translate(0, 0.3, 0.02), dark(cloth, 0.72)),
+    paint(new THREE.BoxGeometry(0.42, 0.07, 0.3).translate(0, 0.03, 0), dark(cloth, 0.5)),
+    // Sırt çantası
+    paint(new THREE.BoxGeometry(0.3, 0.34, 0.16).translate(0, 0.32, -0.2), dark(cloth, 0.8)),
+    // Boyun, baş, miğfer
+    paint(new THREE.CylinderGeometry(0.06, 0.07, 0.08, 6).translate(0, 0.6, 0), skin),
+    paint(new THREE.SphereGeometry(0.115, 10, 8).scale(1, 1.12, 1).translate(0, 0.74, 0.01), skin),
+    paint(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56).translate(0, 0.76, 0), helmet),
+  ])!;
+  const arm = mergeGeometries([
+    paint(new THREE.CapsuleGeometry(0.058, 0.24, 3, 6).translate(0, -0.16, 0), cloth),
+    paint(new THREE.CapsuleGeometry(0.05, 0.22, 3, 6).translate(0, -0.44, 0), cloth),
+    paint(new THREE.SphereGeometry(0.052, 6, 5).translate(0, -0.6, 0), skin),
+  ])!;
+  const leg = mergeGeometries([
+    paint(new THREE.CapsuleGeometry(0.085, 0.3, 3, 6).translate(0, -0.22, 0), dark(cloth, 0.9)),
+    paint(new THREE.CapsuleGeometry(0.068, 0.3, 3, 6).translate(0, -0.62, 0), dark(cloth, 0.9)),
+    // Postal
+    paint(new THREE.BoxGeometry(0.12, 0.13, 0.26).translate(0, -0.86, 0.05), [0.1, 0.09, 0.08]),
+  ])!;
+  const rifle = mergeGeometries([
+    paint(new THREE.BoxGeometry(0.045, 0.07, 0.5).translate(0, 0, 0.12), [0.13, 0.12, 0.11]),
+    paint(new THREE.CylinderGeometry(0.014, 0.014, 0.4, 5).rotateX(Math.PI / 2).translate(0, 0.012, 0.56), [0.08, 0.08, 0.08]),
+    paint(new THREE.BoxGeometry(0.04, 0.1, 0.22).translate(0, -0.03, -0.2), [0.24, 0.17, 0.1]),
+    paint(new THREE.BoxGeometry(0.035, 0.14, 0.05).translate(0, -0.1, 0.12), [0.1, 0.1, 0.1]),
+  ])!;
+  for (const g of [body, arm, leg, rifle]) g.computeVertexNormals();
+  return { body, arm, leg, rifle };
+}
+
+interface SoldierRig {
+  body: THREE.InstancedMesh;
+  arms: THREE.InstancedMesh;
+  legs: THREE.InstancedMesh;
+  rifles: THREE.InstancedMesh;
+  n: number;
 }
 
 function treeGeometry(snow: boolean): THREE.BufferGeometry {
@@ -303,7 +349,9 @@ export class FrontScene {
   private readonly rand: () => number;
   private readonly soldiers: Soldier[] = [];
   private readonly vehicles: Vehicle[] = [];
-  private readonly soldierMesh: THREE.InstancedMesh;
+  private readonly rigs = new Map<number, SoldierRig>();
+  private readonly root = new THREE.Matrix4();
+  private readonly local = new THREE.Matrix4();
   private readonly vehicleMesh = new Map<number, THREE.InstancedMesh>();
   private readonly planeMesh: THREE.InstancedMesh | null = null;
   private readonly particles: Particle[] = [];
@@ -379,14 +427,32 @@ export class FrontScene {
     this.buildTrenches();
     this.buildProps();
 
-    const sgeo = soldierGeometry();
+    // Eklemli askerler: taraf başına gövde / kol / bacak / tüfek örnekli ağları
     const smat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-    this.soldierMesh = new THREE.InstancedMesh(sgeo, smat, MAX_SOLDIERS * 2);
-    this.soldierMesh.castShadow = true;
-    this.soldierMesh.frustumCulled = false;
-    this.soldierMesh.count = 0;
-    this.scene.add(this.soldierMesh);
-    this.disposables.push(sgeo, smat);
+    this.disposables.push(smat);
+    const rgb = (c: THREE.Color): RGB => [c.r, c.g, c.b];
+    for (const side of [1, -1]) {
+      const tint = side === 1 ? this.ownTint : this.enemyTint;
+      const helmet = tint.clone().multiplyScalar(0.62);
+      const parts = soldierParts(rgb(tint), rgb(helmet));
+      const make = (geo: THREE.BufferGeometry, count: number) => {
+        const mesh = new THREE.InstancedMesh(geo, smat, count);
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        this.scene.add(mesh);
+        this.disposables.push(geo);
+        return mesh;
+      };
+      const cap = MAX_SOLDIERS + 70; // yerdeki ölüler dahil
+      this.rigs.set(side, {
+        body: make(parts.body, cap),
+        arms: make(parts.arm, cap * 2),
+        legs: make(parts.leg, cap * 2),
+        rifles: make(parts.rifle, cap),
+        n: 0,
+      });
+    }
 
     for (const kind of [KIND.mechanized, KIND.armor, KIND.artillery]) {
       const model = opts.models.get(kind);
@@ -969,37 +1035,93 @@ export class FrontScene {
   }
 
   private draw() {
-    // ---- askerler
-    let n = 0;
+    // ---- askerler: her biri için duruş (koşu, nişan, sürünme, düşme) eklem açılarına çevrilir
+    for (const rig of this.rigs.values()) rig.n = 0;
     for (const s of this.soldiers) {
-      if (n >= this.soldierMesh.instanceMatrix.count) break;
+      const rig = this.rigs.get(s.side)!;
+      if (rig.n >= rig.body.instanceMatrix.count) continue;
       const home = Math.abs(s.z - s.hz) < 1.6 && Math.abs(s.x - s.hx) < 1.6;
-      // Siperde gövdenin altı zeminin altında kalır; ateş ederken doğrulur
-      let y = home ? (-0.95 + s.up * 0.45) * MAN : 0;
+      const prone = !home && Math.abs(s.z - s.fz) < 0.6 && Math.abs(s.x - s.fx) < 0.6;
+      const running = s.alive && !home && !prone;
+      // Kök: ayak tabanı. Siperde gövdenin altı zeminin altında kalır; ateş ederken doğrulur.
+      let y = 0;
       let pitch = 0;
-      if (!home && Math.abs(s.z - s.fz) < 0.6) {
-        // İleri mevzide: yere yatmış
-        pitch = -1.25;
-        y = 0.25 * MAN;
-      } else if (!home) {
-        y = Math.abs(Math.sin(s.phase)) * 0.12;
-        pitch = -0.18;
-      }
+      let roll = 0;
+      // Eklem açıları (radyan, X ekseni etrafında; + öne doğru)
+      let legL = 0;
+      let legR = 0;
+      let armL = 0;
+      let armR = 0;
+      let rifleY = 0.42; // tüfeğin kalçadan yüksekliği
+      let rifleZ = 0.2;
+      let riflePitch = 0;
+      let rifleYaw = 0;
       if (!s.alive) {
-        pitch = -1.5 * s.fall * (s.phase > 3 ? 1 : -1);
-        y = home ? -0.6 * MAN : 0.2 * MAN;
+        const dir = s.phase > 3 ? 1 : -1;
+        pitch = 1.5 * s.fall * dir;
+        y = (home ? -0.55 : 0.12) * MAN * s.fall;
+        roll = 0.25 * s.fall * dir;
+        legL = 0.35 * s.fall;
+        legR = -0.2 * s.fall;
+        armL = -1.9 * s.fall;
+        armR = -0.6 * s.fall;
+        rifleY = 0.1;
+        rifleZ = 0.5;
+        rifleYaw = 1.1;
+      } else if (running) {
+        const sw = Math.sin(s.phase);
+        y = Math.abs(Math.cos(s.phase)) * 0.07 * MAN;
+        pitch = 0.2;
+        legL = sw * 0.85;
+        legR = -sw * 0.85;
+        // Tüfek göğüs hizasında çapraz taşınır
+        armL = -1.05 + sw * 0.12;
+        armR = -0.75 - sw * 0.12;
+        rifleY = 0.36;
+        rifleZ = 0.22;
+        rifleYaw = 0.75;
+        riflePitch = -0.25;
+      } else if (prone) {
+        pitch = 1.38;
+        y = 0.16 * MAN;
+        legL = 0.12;
+        legR = -0.1;
+        armL = -2.7;
+        armR = -2.5;
+        rifleY = 0.62;
+        rifleZ = 0.2;
+        riflePitch = -1.38; // gövde yatık, namlu ufka bakar
+      } else {
+        // Siperde: beklerken tüfek aşağıda, ateş ederken omuzda
+        const aim = s.up;
+        y = (-0.95 + aim * 0.45) * MAN;
+        armL = -0.5 - aim * 1.0;
+        armR = -0.35 - aim * 1.05;
+        rifleY = 0.22 + aim * 0.24;
+        rifleZ = 0.16 + aim * 0.1;
+        riflePitch = 0.5 * (1 - aim);
+        pitch = 0.12 * aim;
       }
-      this.e.set(pitch, s.yaw, 0, 'YXZ');
-      this.m.compose(this.v.set(s.x, y, s.z), this.q.setFromEuler(this.e), this.sc.setScalar(MAN));
-      this.soldierMesh.setMatrixAt(n, this.m);
-      this.col.copy(s.side === 1 ? this.ownTint : this.enemyTint);
-      if (!s.alive) this.col.multiplyScalar(0.55);
-      this.soldierMesh.setColorAt(n, this.col);
-      n++;
+      this.e.set(pitch, s.yaw, roll, 'YXZ');
+      this.root.compose(this.v.set(s.x, y, s.z), this.q.setFromEuler(this.e), this.sc.setScalar(MAN));
+      const put = (mesh: THREE.InstancedMesh, i: number, x: number, yy: number, z: number, rx: number, ry = 0) => {
+        this.e.set(rx, ry, 0, 'YXZ');
+        this.local.compose(this.v.set(x, yy, z), this.q.setFromEuler(this.e), this.sc.setScalar(1));
+        mesh.setMatrixAt(i, this.m.multiplyMatrices(this.root, this.local));
+      };
+      const i = rig.n++;
+      put(rig.body, i, 0, HIP_Y, 0, 0);
+      put(rig.legs, i * 2, -HIP_X, HIP_Y, 0, -legL);
+      put(rig.legs, i * 2 + 1, HIP_X, HIP_Y, 0, -legR);
+      put(rig.arms, i * 2, -SHOULDER_X, HIP_Y + SHOULDER_Y, 0, armL, -0.25);
+      put(rig.arms, i * 2 + 1, SHOULDER_X, HIP_Y + SHOULDER_Y, 0, armR, 0.2);
+      put(rig.rifles, i, 0.1, HIP_Y + rifleY, rifleZ, riflePitch, rifleYaw);
     }
-    this.soldierMesh.count = n;
-    this.soldierMesh.instanceMatrix.needsUpdate = true;
-    if (this.soldierMesh.instanceColor) this.soldierMesh.instanceColor.needsUpdate = true;
+    for (const rig of this.rigs.values()) {
+      rig.body.count = rig.rifles.count = rig.n;
+      rig.arms.count = rig.legs.count = rig.n * 2;
+      for (const m of [rig.body, rig.arms, rig.legs, rig.rifles]) m.instanceMatrix.needsUpdate = true;
+    }
 
     // ---- araçlar
     const counts = new Map<number, number>();
