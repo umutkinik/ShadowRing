@@ -413,17 +413,27 @@ const FX_FRAG = /* glsl */ `
   varying vec2 vUv;
   varying float vT;
   varying float vSeed;
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+  }
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
-    float r = length(p);
+    // Kıvrımlı kenar: düz daire yerine kabaran duman
+    float n = vn(p * 3.0 + vSeed * 40.0 + vec2(0.0, -vT * 2.0)) * 0.6 + vn(p * 7.0 - vSeed * 13.0) * 0.4;
+    float r = length(p) + (n - 0.5) * 0.45;
     if (r > 1.0) discard;
-    // İlk %18: parlak patlama; sonrası: sönen duman
-    float flash = 1.0 - smoothstep(0.0, 0.18, vT);
-    float body = 1.0 - smoothstep(0.35, 1.0, r);
-    vec3 fire = mix(vec3(1.0, 0.45, 0.1), vec3(1.6, 1.35, 0.8), (1.0 - r) * flash);
-    vec3 smoke = vec3(0.16, 0.15, 0.14) + 0.08 * vSeed;
+    // İlk %16: parlak patlama; sonrası: yükselip sönen duman
+    float flash = 1.0 - smoothstep(0.0, 0.16, vT);
+    float body = 1.0 - smoothstep(0.3, 1.0, r);
+    vec3 fire = mix(vec3(1.0, 0.42, 0.08), vec3(1.8, 1.5, 0.9), (1.0 - r) * flash);
+    vec3 smoke = mix(vec3(0.10, 0.09, 0.09), vec3(0.34, 0.32, 0.30), n) + 0.06 * vSeed;
+    // Soğuyan çekirdekte kor
+    smoke += vec3(0.9, 0.3, 0.05) * (1.0 - smoothstep(0.0, 0.5, r)) * (1.0 - smoothstep(0.16, 0.45, vT));
     vec3 col = mix(smoke, fire, flash);
-    float a = body * mix(0.55 * (1.0 - vT), 1.0, flash);
+    float a = body * mix(0.7 * (1.0 - vT), 1.0, flash);
     gl_FragColor = vec4(col, a);
     #include <colorspace_fragment>
   }
@@ -771,13 +781,13 @@ export class UnitLayer {
         this.m.makeTranslation(mx, my, mz);
         this.battles.setMatrixAt(nBattles++, this.m);
         // Patlama / duman: muharebe noktasının çevresinde 5 döngüsel efekt
-        for (let k = 0; k < 5; k++) {
+        for (let k = 0; k < 6; k++) {
           const seed = ((c.ids[0] * 0.137 + k * 0.618) % 1 + 1) % 1;
           const ang = seed * 6.283 + k * 1.9;
-          const rad = (10 + 22 * seed) * worldPerPx;
+          const rad = (8 + 30 * seed) * worldPerPx;
           this.m.makeTranslation(mx + Math.cos(ang) * rad, my, mz + Math.sin(ang) * rad);
           this.fx.setMatrixAt(nFx, this.m);
-          this.aFx.setXYZW(nFx, seed, 0.55 + seed * 0.7, 0, 0);
+          this.aFx.setXYZW(nFx, seed, 0.7 + seed * 0.9, 0, 0);
           nFx++;
         }
       }

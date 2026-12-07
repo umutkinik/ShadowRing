@@ -148,6 +148,7 @@ export class WorldMap {
         uBorderWidth: { value: 1.6 },
         uReliefStrength: { value: 1.0 },
         uPaletteMix: { value: 0.72 },
+        uNatural: { value: 1 },
         uOcc: { value: this.occTex },
         uPolitical: { value: this.politicalTex },
         uSupply: { value: this.supplyTex },
@@ -199,6 +200,8 @@ export class WorldMap {
   setMapMode(mode: MapMode) {
     this.mode = mode;
     const u = this.material.uniforms;
+    // Doğal arazi yalnızca siyasi modda öne çıkar; veri modlarında (ekonomi, ikmal…) renk okunaklı kalmalı
+    u.uNatural.value = mode === 'political' ? 1 : 0;
     if (mode === 'terrain') {
       u.uMapMode.value = 1;
       return;

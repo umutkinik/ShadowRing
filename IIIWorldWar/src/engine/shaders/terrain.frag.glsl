@@ -30,6 +30,7 @@ uniform ivec2 uNavSize;
 uniform int uFogEnabled;
 uniform int uOverlay;             // 0 yok · 1 ikmal · 2 istihbarat
 uniform sampler2D uForest;        // orman yoğunluğu (0–1)
+uniform float uNatural;           // 1 = yakında doğal arazi görünür, renk sınır boyunca yoğunlaşır (siyasi mod)
 uniform sampler2D uSide;          // R = dost kontrolü, G = savaştaki düşman kontrolü (doğrusal filtreli)
 
 in vec2 vGeoUv;
@@ -48,6 +49,55 @@ int idAt(vec2 px) {
 
 vec3 paletteAt(int id) {
   return texelFetch(uPalette, ivec2(id, 0), 0).rgb;
+}
+
+// ---- Gürültü (arazi dokusu, dalgalar)
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, v = 0.0;
+  for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return v;
+}
+
+// Doğal arazi rengi (sRGB): iklim kuşağı + yükseklik + eğim + kar sınırı.
+// Gerçek arazi örtüsü verisi yok; kuraklık enlem kuşağı ve büyük ölçekli gürültüyle yaklaşık verilir.
+vec3 naturalLand(float h, float absLat, float steep, vec2 w) {
+  float big = fbm(w * 0.045);
+  float patchN = fbm(w * 0.9);
+  float fine = fbm(w * 9.0);
+  // Kurak kuşak (≈15°–34°) ve soğuk kuşak
+  float arid = smoothstep(11.0, 19.0, absLat + (big - 0.5) * 14.0) * (1.0 - smoothstep(31.0, 39.0, absLat + (big - 0.5) * 12.0));
+  float cold = smoothstep(52.0, 66.0, absLat + (big - 0.5) * 8.0);
+  vec3 green = mix(vec3(0.27, 0.37, 0.18), vec3(0.40, 0.46, 0.22), patchN);
+  // Tarla yamaları: ılıman ovalarda sarımsı parseller
+  vec3 farm = mix(vec3(0.52, 0.50, 0.27), vec3(0.42, 0.47, 0.24), fine);
+  green = mix(green, farm, smoothstep(0.52, 0.62, patchN) * (1.0 - smoothstep(200.0, 700.0, h)) * 0.7);
+  vec3 sand = mix(vec3(0.74, 0.63, 0.43), vec3(0.62, 0.50, 0.33), patchN);
+  vec3 tundra = mix(vec3(0.42, 0.44, 0.33), vec3(0.55, 0.56, 0.50), patchN);
+  vec3 c = mix(green, sand, arid);
+  c = mix(c, tundra, cold);
+  // Yükseklik: yayla → kaya
+  c = mix(c, mix(vec3(0.50, 0.46, 0.33), vec3(0.58, 0.50, 0.36), arid), smoothstep(500.0, 1600.0, h) * 0.75);
+  vec3 rock = mix(vec3(0.42, 0.39, 0.35), vec3(0.55, 0.52, 0.48), fine);
+  c = mix(c, rock, clamp(smoothstep(1500.0, 2900.0, h) + smoothstep(0.10, 0.34, steep) * 0.8, 0.0, 1.0));
+  // Kar sınırı enleme göre alçalır (Alpler ≈ 2800 m, ekvator ≈ 4700 m)
+  float snowline = max(4250.0 - 43.0 * absLat, 200.0);
+  float snow = smoothstep(snowline - 350.0, snowline + 450.0, h + (fine - 0.5) * 500.0);
+  // Dik yamaçta kar tutunmaz
+  snow *= 1.0 - smoothstep(0.30, 0.55, steep) * 0.6;
+  c = mix(c, vec3(0.93, 0.95, 0.98), snow);
+  // Kutup buzulları
+  c = mix(c, vec3(0.88, 0.91, 0.95), smoothstep(66.0, 74.0, absLat) * 0.9);
+  return c * (1.0 + 0.16 * fine);
 }
 
 // Hipsometrik renk rampası (sRGB)
@@ -170,7 +220,24 @@ void main() {
   float h = decodeHeight(texture(uHeight, vGeoUv).r);
   vec3 nt = texture(uNormal, vGeoUv).xyz * 2.0 - 1.0;
   bool water = id == 0;
-  nt.xy *= water ? uReliefStrength * 0.18 : uReliefStrength;
+  // Kamera yaklaştıkça doğal doku ve kabartma belirginleşir
+  float nearK = 1.0 - smoothstep(10.0, 55.0, cameraPosition.y);
+  float steep = 1.0 - clamp(nt.z, 0.0, 1.0);
+  if (water) {
+    // Dalga: iki yöne akan gürültü katmanlarının eğimi
+    vec2 wv = vWorld.xz * 4.5;
+    float e = 0.07;
+    float w0 = fbm(wv + vec2(uTime * 0.11, uTime * 0.07)) + fbm(wv * 2.3 - vec2(uTime * 0.09, -uTime * 0.13)) * 0.5;
+    float wx = fbm(wv + vec2(e, 0.0) + vec2(uTime * 0.11, uTime * 0.07)) + fbm((wv + vec2(e, 0.0)) * 2.3 - vec2(uTime * 0.09, -uTime * 0.13)) * 0.5;
+    float wy = fbm(wv + vec2(0.0, e) + vec2(uTime * 0.11, uTime * 0.07)) + fbm((wv + vec2(0.0, e)) * 2.3 - vec2(uTime * 0.09, -uTime * 0.13)) * 0.5;
+    nt.xy = nt.xy * uReliefStrength * 0.18 + vec2(w0 - wx, w0 - wy) / e * 0.045 * nearK;
+  } else {
+    nt.xy *= uReliefStrength * (1.0 + 0.9 * nearK);
+    // İnce yüzey dokusu (yalnızca yakında)
+    vec2 dv = vWorld.xz * 26.0;
+    float d0 = vnoise(dv);
+    nt.xy += vec2(d0 - vnoise(dv + vec2(0.35, 0.0)), d0 - vnoise(dv + vec2(0.0, 0.35))) * 0.55 * nearK;
+  }
   // Tanjant uzayı: x = doğu (+X), y = kuzey (−Z), z = yukarı (+Y)
   vec3 N = normalize(vec3(nt.x, max(nt.z, 0.05), -nt.y));
   float diffuse = max(dot(N, uSunDir), 0.0);
@@ -181,22 +248,45 @@ void main() {
     float depth = max(-h, 0.0);
     float t = sqrt(clamp(depth / 6000.0, 0.0, 1.0));
     col = mix(vec3(0.17, 0.34, 0.40), vec3(0.035, 0.085, 0.15), t);
-    col *= 0.78 + 0.35 * diffuse;
+    // Sığ kıyı suyu: turkuaz
+    col = mix(col, vec3(0.19, 0.44, 0.48), (1.0 - smoothstep(0.0, 140.0, depth)) * 0.45);
+    col *= 0.74 + 0.42 * diffuse;
     vec3 Hh = normalize(V + uSunDir);
-    col += vec3(0.45, 0.58, 0.62) * pow(max(dot(N, Hh), 0.0), 400.0) * 0.12;
+    float spec = pow(max(dot(N, Hh), 0.0), 90.0);
+    col += vec3(0.75, 0.86, 0.9) * spec * (0.10 + 0.16 * nearK);
+    // Gökyüzü yansıması: eğik bakışta su açılır
+    col = mix(col, vec3(0.42, 0.56, 0.64), pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.22 * nearK);
+    // Kıyıya vuran köpük
+    // Kıyıya vuran köpük: yalnızca kıyı çizgisinin dibinde, dalgayla titreşir
+    float foam = coastLine * (0.55 + 0.45 * sin(uTime * 1.3 + fbm(vWorld.xz * 6.0) * 9.0));
+    col = mix(col, vec3(0.84, 0.91, 0.92), foam * 0.4 * nearK);
     // Taktik koordinat ızgarası (10°)
     float g = max(gridLine(vWorld.x, 10.0), gridLine(vWorld.z, 10.0));
     col = mix(col, vec3(0.30, 0.48, 0.52), g * 0.22);
     // Kıyı parıltısı
     col = mix(col, vec3(0.32, 0.52, 0.55), coastLine * 0.35);
   } else {
-    float light = 0.40 + 0.78 * diffuse;
-    vec3 terrain = hypsometric(max(h, 0.0), absLat) * light;
+    float light = mix(0.40 + 0.78 * diffuse, 0.36 + 0.98 * diffuse, nearK);
+    vec3 hyp = hypsometric(max(h, 0.0), absLat);
+    vec3 nat = naturalLand(max(h, 0.0), absLat, steep, vWorld.xz);
+    // Uzakta sade hipsometrik ton, yakında doğal arazi
+    vec3 terrain = mix(hyp, nat, max(nearK, uMapMode == 1 ? 0.55 : 0.0)) * light;
     if (uMapMode == 1) {
       col = terrain;
     } else {
       vec3 pal = paletteAt(id) * (0.55 + 0.6 * diffuse);
-      col = mix(terrain, pal, uPaletteMix);
+      float tint = uPaletteMix;
+      if (uNatural > 0.5 && nearK > 0.0) {
+        // Yakında ülke rengi araziyi boğmaz: içeride hafif ton, sınır boyunca yoğun şerit
+        float rB = max(texPerPx * 26.0, 1.5);
+        float diffN = 0.0;
+        for (int i = 0; i < 8; i++) {
+          diffN += float(idAt(px + DIRS[i] * rB) != id) * 0.6 + float(idAt(px + DIRS[i] * rB * 0.45) != id);
+        }
+        float band = smoothstep(0.0, 1.0, diffN / 6.0);
+        tint = mix(uPaletteMix, mix(0.38, 0.82, band), nearK * uNatural);
+      }
+      col = mix(terrain, pal, tint);
     }
     // Orman: koyu yeşil örtü + yakında ağaç dokusu (savunma +%30, hareket yavaş)
     float forest = smoothstep(0.35, 0.8, texture(uForest, vGeoUv).r);
