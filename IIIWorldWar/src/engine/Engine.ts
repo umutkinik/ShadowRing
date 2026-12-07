@@ -22,6 +22,7 @@ import { WorldMap } from './WorldMap';
 import { RiverLayer } from './RiverLayer';
 import { NukeLayer } from './NukeLayer';
 import { CinematicLayer } from './CinematicLayer';
+import { DetailLayer } from './DetailLayer';
 import { audio } from '../audio/audio';
 import { lonLatToCell } from '../sim/types';
 import { UnitLayer, type FlagAtlas } from './UnitLayer';
@@ -49,6 +50,7 @@ export class Engine {
   private readonly rivers: RiverLayer;
   private readonly nukes: NukeLayer;
   private readonly cine: CinematicLayer;
+  private readonly detail: DetailLayer;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly cam: StrategyCamera;
@@ -121,6 +123,8 @@ export class Engine {
     this.scene.add(this.map.mesh);
     this.rivers = new RiverLayer((x, z) => this.map.heightAt(x, z));
     this.scene.add(this.rivers.mesh);
+    this.detail = new DetailLayer((x, z) => this.map.heightAt(x, z));
+    this.scene.add(this.detail.group);
     this.nukes = new NukeLayer((x, z) => this.map.heightAt(x, z));
     this.scene.add(this.nukes.group);
     // Birim modelleri için ışık (arazi kendi shader'ında aydınlatılır)
@@ -182,6 +186,7 @@ export class Engine {
     this.map.setQuality(g.terrainQuality);
     this.map.setExaggeration(g.terrainExaggeration);
     this.rivers.rebuild();
+    this.detail.rebuild();
     if (!this.composer || prev.graphics.antialiasing !== g.antialiasing || prev.graphics.bloom !== g.bloom) {
       this.buildComposer();
     }
@@ -627,6 +632,8 @@ export class Engine {
     this.map.tick(this.timer.getElapsed());
     if (this.fogDirty) this.updateFog();
     this.rivers.update(this.cam.distance, useGame.getState().mapMode === 'terrain');
+    const mode = useGame.getState().mapMode;
+    this.detail.update(this.cam.centerX, this.cam.centerZ, this.cam.distance, mode === 'political' || mode === 'terrain');
     this.nukes.update(now / 1000, this.cam.distance);
     if (this.cine.active) {
       const c = useSim.getState().cinematic;
@@ -674,6 +681,7 @@ export class Engine {
     this.map.dispose();
     this.units.dispose();
     this.cine.dispose();
+    this.detail.dispose();
     this.boxEl.remove();
     this.renderer.dispose();
   }

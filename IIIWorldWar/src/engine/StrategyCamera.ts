@@ -34,6 +34,14 @@ export class StrategyCamera {
     return this.cur.distance;
   }
 
+  /** Kameranın baktığı zemin noktası (x, z) */
+  get centerX() {
+    return this.cur.x;
+  }
+  get centerZ() {
+    return this.cur.z;
+  }
+
   setAspect(aspect: number) {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
