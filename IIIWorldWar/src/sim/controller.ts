@@ -105,6 +105,8 @@ function describeEvent(e: GameEvent): string {
       return tr('event.warThreat', { a: name(e.from), b: name(e.to) });
     case 'offerReceived':
       return tr('event.offer', { a: name(e.from), x: tr(`diplo.pact.${e.kind}` as MessageKey) });
+    case 'fireSupport':
+      return tr(e.air ? 'event.airStrike' : 'event.barrage');
     case 'unitTrained':
       return tr('event.trained', { x: tr(`unit.${e.kind}` as MessageKey) });
   }
@@ -132,7 +134,7 @@ function tryCinematic(e: StrikeEvent): boolean {
   const g = useGame.getState();
   const s = useSim.getState();
   if (!g.settings.interface.cinematics || !backend) return false;
-  if (s.phase !== 'playing' || s.pauseMenuOpen || s.cinematic || cinePending || s.endScreen) return false;
+  if (s.phase !== 'playing' || s.pauseMenuOpen || s.cinematic || cinePending || s.endScreen || s.front) return false;
   if (e.type === 'airRaid') {
     if (performance.now() - lastCineEnd < CINE_GAP_MS) return false;
     const last = raidShown.get(e.cell);
@@ -265,6 +267,11 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
               audio.play(e.intercepted ? 'alert' : 'nuke');
             }
             if (e.type === 'airRaid' && (e.by === p || e.target === p)) tryCinematic(e);
+            if (e.type === 'fireSupport') {
+              if (e.country === p) useSim.setState({ frontFx: { air: e.air, nonce: performance.now() } });
+              // Cephe görünümü açıkken sahne zaten gösterir; ayrıca bildirim gerekmez
+              if (e.country !== p || useSim.getState().front) continue;
+            }
             if (e.type === 'researchDone' && e.country !== p) continue;
             if (e.type === 'decision') continue; // karar ekranı kendisi açılır
             // Hava / deniz harekâtı: yalnızca oyuncuyu ilgilendirenler
@@ -347,7 +354,7 @@ export async function initSim(countries: CountryMeta[], raster: IdRaster) {
       // Sunucu kapandı / bağlantı koptu: ana menüye dön, yerel simülasyonu geri getir.
       toast(t()('mp.closed', { x: why }), 'error');
       useGame.getState().select(0);
-      useSim.setState({ phase: 'menu', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null });
+      useSim.setState({ phase: 'menu', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null, front: null });
       void backend?.newGame();
     },
     (code) => toast(t()(code === 'country_taken' ? 'mp.err.countryTaken' : 'mp.err.connect', { x: code }), 'error'),
@@ -406,7 +413,7 @@ function hostOnly() {
 
 function enterPick() {
   useGame.getState().select(0);
-  useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null, player: -1 });
+  useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null, front: null, player: -1 });
 }
 
 export const sim = {
@@ -434,7 +441,7 @@ export const sim = {
   async newGame() {
     await need().newGame();
     useGame.getState().select(0);
-    useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null });
+    useSim.setState({ phase: 'pick', pauseMenuOpen: false, selectedUnits: [], eventLog: [], news: [], newsSeen: 0, newsOpen: false, cinematic: null, front: null });
   },
 
   async playAs(index: number) {
@@ -514,7 +521,7 @@ export const sim = {
     await need().load(id);
     useGame.getState().select(0);
     const news = restoreNews(id);
-    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [], news, newsSeen: news[0]?.id ?? 0, newsOpen: false, cinematic: null });
+    useSim.setState({ phase: 'playing', pauseMenuOpen: false, saveDialog: null, selectedUnits: [], eventLog: [], news, newsSeen: news[0]?.id ?? 0, newsOpen: false, cinematic: null, front: null });
     // Menünün kapanması "devam" tetiklemesin: yüklenen oyun duraklatılmış başlar.
     await need().setPaused(true);
   },

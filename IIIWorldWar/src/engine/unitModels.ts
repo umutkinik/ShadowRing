@@ -75,7 +75,15 @@ function flatten(root: THREE.Object3D): UnitModel | null {
 }
 
 /** Bulunan modeller: tür indeksi → model. Manifest yoksa boş. */
-export async function loadUnitModels(base = '/models/units/'): Promise<Map<number, UnitModel>> {
+let cached: Promise<Map<number, UnitModel>> | null = null;
+
+/** Modeller bir kez yüklenir; harita motoru ve cephe görünümü aynı sonucu paylaşır. */
+export function loadUnitModels(base = '/models/units/'): Promise<Map<number, UnitModel>> {
+  cached ??= fetchUnitModels(base);
+  return cached;
+}
+
+async function fetchUnitModels(base: string): Promise<Map<number, UnitModel>> {
   const out = new Map<number, UnitModel>();
   let manifest: Manifest;
   try {

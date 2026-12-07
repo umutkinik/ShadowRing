@@ -643,3 +643,103 @@ fn resupply_order_pulls_units_back() {
         |e| matches!(e, GameEvent::OrderFailed { reason, .. } if reason == "alreadySupplied")
     ));
 }
+
+#[test]
+fn tactics_and_fire_support() {
+    use ww3_core::military::Tactic;
+    let data = data();
+    let mut sim = Simulation::new_game(data.clone());
+    let iso = |s: &str| data.index_of(s).unwrap() as u16;
+    let (rus, ukr) = (iso("RUS"), iso("UKR"));
+    sim.queue(Command::SetAiAggression { value: 0.0 });
+    sim.queue(Command::DeclareWar {
+        country: rus,
+        target: ukr,
+    });
+    // Çatışma başlayana kadar ilerlet
+    let mut engaged = None;
+    for _ in 0..TICKS_PER_DAY * 40 {
+        sim.step();
+        if let Some(u) = sim
+            .state
+            .units
+            .iter()
+            .find(|u| u.owner == rus && u.engaged.is_some())
+        {
+            engaged = Some((u.id, u.engaged.unwrap()));
+            break;
+        }
+    }
+    let (id, target) = engaged.expect("Rus birliği çatışmaya girmeli");
+    sim.take_events();
+    sim.queue(Command::SetTactic {
+        country: rus,
+        units: vec![id],
+        tactic: Tactic::Assault,
+    });
+    let org_before: f32 = sim
+        .state
+        .units
+        .iter()
+        .filter(|u| u.cell == target && u.owner == ukr)
+        .map(|u| u.org)
+        .sum();
+    sim.queue(Command::FireSupport {
+        country: rus,
+        units: vec![id],
+        air: true,
+    });
+    sim.step();
+    assert_eq!(
+        sim.state
+            .units
+            .iter()
+            .find(|u| u.id == id)
+            .map(|u| u.tactic),
+        Some(Tactic::Assault)
+    );
+    let ev = sim.take_events();
+    assert!(
+        ev.iter().any(
+            |e| matches!(e, GameEvent::FireSupport { cell, air: true, .. } if *cell == target)
+        ),
+        "hava saldırısı hedefi vurmalı: {ev:?}"
+    );
+    let org_after: f32 = sim
+        .state
+        .units
+        .iter()
+        .filter(|u| u.cell == target && u.owner == ukr)
+        .map(|u| u.org)
+        .sum();
+    assert!(
+        org_after < org_before,
+        "hedefteki düşman moral kaybetmeli: {org_before} → {org_after}"
+    );
+    // Bekleme süresi: vuran kanatlar hemen yeniden kullanılamaz
+    assert!(
+        sim.state
+            .units
+            .iter()
+            .any(|u| u.owner == rus && u.ability_ready > sim.state.tick)
+    );
+    // Çatışmada olmayan birlik için destek reddedilir
+    let idle = sim
+        .state
+        .units
+        .iter()
+        .find(|u| u.owner == rus && u.engaged.is_none())
+        .unwrap()
+        .id;
+    sim.queue(Command::FireSupport {
+        country: rus,
+        units: vec![idle],
+        air: false,
+    });
+    sim.step();
+    assert!(
+        sim.take_events()
+            .iter()
+            .any(|e| matches!(e, GameEvent::OrderFailed { reason, .. } if reason == "notEngaged"))
+    );
+}

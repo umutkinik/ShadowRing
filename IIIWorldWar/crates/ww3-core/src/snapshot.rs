@@ -297,6 +297,11 @@ pub fn encode_units(sim: &Simulation, viewer: Option<u16>) -> Vec<u8> {
             f |= flag::OWN;
             // Ordu numarası bayrakların 8–15. bitlerinde (yalnızca kendi birliklerinde)
             f |= (u.army as u32) << 8;
+            // 16–17: taktik · 18: ateş desteği hazır
+            f |= (u.tactic as u32) << 16;
+            if u.ability_ready <= st.tick {
+                f |= 1 << 18;
+            }
         }
         if viewer.is_some_and(|v| sim.at_war(v, u.owner)) {
             f |= flag::ENEMY;

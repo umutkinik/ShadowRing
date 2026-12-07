@@ -75,6 +75,9 @@ export interface SimState {
   newsSeen: number;
   /** Oynayan sinematik sahne (hava harekâtı / nükleer saldırı) */
   cinematic: Cinematic | null;
+  /** Açık cephe görünümü (muharebenin konumu) ve son ateş desteği (sahne efekti) */
+  front: { lon: number; lat: number } | null;
+  frontFx: { air: boolean; nonce: number } | null;
 
   applyFrame: (f: SimFrame) => void;
 }
@@ -114,6 +117,8 @@ export const useSim = create<SimState>()((set) => ({
   newsOpen: false,
   newsSeen: 0,
   cinematic: null,
+  front: null,
+  frontFx: null,
 
   applyFrame: (f) =>
     set(() => ({

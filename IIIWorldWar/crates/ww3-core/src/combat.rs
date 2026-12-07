@@ -214,6 +214,132 @@ fn hurt(st: &mut GameState, i: usize, org: f32, strength: f32) {
     st.countries[u.owner as usize].casualties += men;
 }
 
+/// Ateş desteği sonucu.
+pub enum SupportError {
+    NotEngaged,
+    NoArtillery,
+    NoAir,
+}
+
+/// Oyuncunun çağırdığı ateş desteği: `units` içindeki çatışmadaki birliklerin hedef hücresine
+/// topçu ateşi (yakındaki hazır topçular) ya da hava saldırısı (menzildeki hazır hava kanatları).
+/// Başarılıysa vurulan hücreyi döndürür.
+pub fn fire_support(
+    st: &mut GameState,
+    ctx: &Ctx,
+    country: u16,
+    units: &[u32],
+    air: bool,
+) -> Result<u32, SupportError> {
+    let nav = ctx.nav;
+    // Saldırıyorsak hedef, saldırdığımız hücredir; savunuyorsak bize saldıranların durduğu hücre.
+    let mine: Vec<&Unit> = st
+        .units
+        .iter()
+        .filter(|u| u.owner == country && units.contains(&u.id))
+        .collect();
+    let target = mine.iter().find_map(|u| u.engaged).or_else(|| {
+        st.units
+            .iter()
+            .filter(|e| ctx.at_war(country, e.owner))
+            .find(|e| e.engaged.is_some_and(|c| mine.iter().any(|u| u.cell == c)))
+            .map(|e| e.cell)
+    });
+    // Çatışma yoksa: birliklerimize en yakın (3 hücre içindeki) düşman mevzisi
+    let target = target.or_else(|| {
+        st.units
+            .iter()
+            .filter(|e| e.kind.domain() == Domain::Land && ctx.at_war(country, e.owner))
+            .filter_map(|e| {
+                let d = mine
+                    .iter()
+                    .map(|u| nav.distance(u.cell, e.cell))
+                    .fold(f32::MAX, f32::min);
+                (d <= 3.0).then_some((d, e.cell))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+            .map(|(_, c)| c)
+    });
+    let Some(target) = target else {
+        return Err(SupportError::NotEngaged);
+    };
+    let tick = st.tick;
+    let shooters: Vec<usize> = st
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, u)| {
+            u.owner == country && u.ability_ready <= tick && u.supply > 0.3 && u.strength > 0.2
+        })
+        .filter(|(_, u)| {
+            if air {
+                u.kind == UnitKind::AirWing
+                    && u.path.is_empty()
+                    && nav.distance(u.cell, target) <= crate::military::AIR_RANGE_CELLS
+            } else {
+                u.kind == UnitKind::Artillery && nav.distance(u.cell, target) <= 3.5
+            }
+        })
+        .map(|(i, _)| i)
+        .take(if air { 2 } else { 4 })
+        .collect();
+    if shooters.is_empty() {
+        return Err(if air {
+            SupportError::NoAir
+        } else {
+            SupportError::NoArtillery
+        });
+    }
+    let victims: Vec<usize> = st
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, u)| {
+            u.cell == target && u.kind.domain() == Domain::Land && ctx.at_war(country, u.owner)
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let power: f32 = shooters
+        .iter()
+        .map(|&i| st.units[i].strength * tech(st, &st.units[i]))
+        .sum();
+    let n = (victims.len() as f32).sqrt().max(1.0);
+    let (org, strength) = if air { (0.2, 0.03) } else { (0.14, 0.018) };
+    // Siperdeki birlikler ateş desteğinden daha az etkilenir
+    for &v in &victims {
+        let cover = if st.units[v].tactic == crate::military::Tactic::Hold {
+            0.7
+        } else {
+            1.0
+        };
+        hurt(st, v, org * power / n * cover, strength * power / n * cover);
+    }
+    let ad = victims
+        .first()
+        .map(|&v| {
+            (st.countries[st.units[v].owner as usize]
+                .equipment
+                .air_defense as f32
+                / 150.0)
+                .min(3.0)
+        })
+        .unwrap_or(0.0);
+    for &i in &shooters {
+        let u = &mut st.units[i];
+        u.ability_ready = tick
+            + if air {
+                crate::military::STRIKE_COOLDOWN
+            } else {
+                crate::military::BARRAGE_COOLDOWN
+            };
+        u.supply = (u.supply - 0.2).max(0.0);
+        if air {
+            hurt(st, i, 0.02 * ad, 0.004 * ad);
+        }
+    }
+    Ok(target)
+}
+
 /// Muharebe fazı.
 pub fn combat(st: &mut GameState, ctx: &Ctx) {
     let nav = ctx.nav;
@@ -281,7 +407,9 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
         let d_owner = st.units[defenders[0]].owner;
         let atk: f32 = attackers
             .iter()
-            .map(|&i| power_vs(&st.units[i], hd) * tech(st, &st.units[i]))
+            .map(|&i| {
+                power_vs(&st.units[i], hd) * tech(st, &st.units[i]) * st.units[i].tactic.attack()
+            })
             .sum::<f32>()
             + air(a_owner);
         let capital_bonus = if nav.capital[d_owner as usize] == Some(target) {
@@ -292,7 +420,12 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
         // Yerinde tutunan savunan "hazırlıklı savunma" bonusu alır (siper / tahkimat).
         let def: f32 = defenders
             .iter()
-            .map(|&i| defense_of(&st.units[i], ha) * tech(st, &st.units[i]) * if st.units[i].path.is_empty() { 1.5 } else { 1.0 })
+            .map(|&i| {
+                defense_of(&st.units[i], ha)
+                    * tech(st, &st.units[i])
+                    * st.units[i].tactic.defense()
+                    * if st.units[i].path.is_empty() { 1.5 } else { 1.0 }
+            })
             .sum::<f32>()
             * nav.terrain_at(target).defense()
             * if nav.has_river(target) { crate::nav::RIVER_DEFENSE } else { 1.0 }
@@ -307,11 +440,12 @@ pub fn combat(st: &mut GameState, ctx: &Ctx) {
             hurt(st, d, 0.08 * r / nd.sqrt(), 0.008 * r / nd.sqrt());
         }
         for &a in &attackers {
+            let k = st.units[a].tactic.losses();
             hurt(
                 st,
                 a,
-                0.11 * (1.0 - r) / na.sqrt(),
-                0.009 * (1.0 - r) / na.sqrt(),
+                0.11 * (1.0 - r) / na.sqrt() * k,
+                0.009 * (1.0 - r) / na.sqrt() * k,
             );
             st.units[a].experience = (st.units[a].experience + 0.0005).min(1.0);
         }

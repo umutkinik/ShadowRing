@@ -89,6 +89,18 @@ pub enum Command {
         country: u16,
         units: Vec<u32>,
     },
+    /// Muharebe taktiği (dengeli / taarruz / siper).
+    SetTactic {
+        country: u16,
+        units: Vec<u32>,
+        tactic: crate::military::Tactic,
+    },
+    /// Çatışmadaki birliklerin hedefine topçu ateşi ya da hava saldırısı çağırır.
+    FireSupport {
+        country: u16,
+        units: Vec<u32>,
+        air: bool,
+    },
     /// Seçili birimleri en yakın iyi ikmalli bölgeye çeker.
     Resupply {
         country: u16,
@@ -192,6 +204,8 @@ impl Command {
             | Command::MoveUnits { country, .. }
             | Command::StopUnits { country, .. }
             | Command::Resupply { country, .. }
+            | Command::SetTactic { country, .. }
+            | Command::FireSupport { country, .. }
             | Command::Recruit { country, .. }
             | Command::DeclareWar { country, .. }
             | Command::ProposePeace { country, .. }
@@ -382,6 +396,8 @@ impl Simulation {
             engaged: None,
             retreating: false,
             army: 0,
+            tactic: Default::default(),
+            ability_ready: 0,
         });
         id
     }
@@ -808,6 +824,8 @@ impl Simulation {
             Command::MoveUnits { .. }
                 | Command::StopUnits { .. }
                 | Command::Resupply { .. }
+                | Command::SetTactic { .. }
+                | Command::FireSupport { .. }
                 | Command::Recruit { .. }
                 | Command::DeclareWar { .. }
                 | Command::ProposePeace { .. }
@@ -915,6 +933,50 @@ impl Simulation {
                     u.path.clear();
                     u.progress = 0.0;
                     u.engaged = None;
+                }
+            }
+            Command::SetTactic {
+                country,
+                units,
+                tactic,
+            } => {
+                for u in self
+                    .state
+                    .units
+                    .iter_mut()
+                    .filter(|u| u.owner == country && units.contains(&u.id))
+                {
+                    u.tactic = tactic;
+                }
+            }
+            Command::FireSupport {
+                country,
+                units,
+                air,
+            } => {
+                let Some(nav) = self.data.nav.clone() else {
+                    return;
+                };
+                let ctx = Ctx {
+                    data: &self.data,
+                    nav: &nav,
+                    at_war: &self.at_war,
+                };
+                match crate::combat::fire_support(&mut self.state, &ctx, country, &units, air) {
+                    Ok(cell) => self
+                        .events
+                        .push(GameEvent::FireSupport { country, cell, air }),
+                    Err(e) => {
+                        let reason = match e {
+                            crate::combat::SupportError::NotEngaged => "notEngaged",
+                            crate::combat::SupportError::NoArtillery => "noArtillery",
+                            crate::combat::SupportError::NoAir => "noAir",
+                        };
+                        self.events.push(GameEvent::OrderFailed {
+                            country,
+                            reason: reason.into(),
+                        });
+                    }
                 }
             }
             Command::Resupply { country, units } => {

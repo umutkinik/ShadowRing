@@ -21,6 +21,7 @@ import { useMp } from './store/mpStore';
 import { Alerts } from './hud/Alerts';
 import { NewsPanel, NewsTicker } from './hud/News';
 import { CinematicOverlay } from './hud/Cinematic';
+import { FrontView } from './hud/FrontView';
 import { sim } from './sim/controller';
 import { toast, useSim } from './store/simStore';
 import { saveSettings } from './ipc/bridge';
@@ -218,6 +219,7 @@ export default function App() {
           <Toast />
         </div>
       )}
+      {ready && <FrontView />}
       {ready && <CinematicOverlay />}
       <LoadingScreen />
     </main>

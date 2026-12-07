@@ -21,6 +21,19 @@ function Bar({ value, tone }: { value: number; tone: 'str' | 'org' | 'sup' }) {
 }
 
 /** Seçili birimler (alt orta). */
+/** Verilen (çatışmadaki) birliğin muharebesi için cephe görünümünü aç. */
+function openFront(unitId: number) {
+  const u = useSim.getState().units;
+  if (!u) return;
+  for (let i = 0; i < u.count; i++) {
+    const o = i * U.STRIDE;
+    if (u.data[o + U.ID] === unitId) {
+      useSim.setState({ front: { lon: u.data[o + U.DEST_LON], lat: u.data[o + U.DEST_LAT] } });
+      return;
+    }
+  }
+}
+
 export function UnitPanel() {
   const t = useT();
   const selected = useSim((s) => s.selectedUnits);
@@ -58,6 +71,16 @@ export function UnitPanel() {
       <div className="flex items-center justify-between">
         <span className="hud-title text-base">{t('units.selected', { n: rows.length })}</span>
         <div className="flex gap-1">
+          {rows.some((r) => r.flags & 2) && (
+            <button
+              className="hud-btn !px-2 text-xs !border-brass-300 !text-brass-300"
+              title={t('front.enterHint')}
+              data-testid="unit-front"
+              onClick={() => openFront(rows.find((r) => r.flags & 2)!.id)}
+            >
+              {t('front.enter')}
+            </button>
+          )}
           <button
             className="hud-btn !px-2 text-xs"
             title={t('units.resupplyHint')}

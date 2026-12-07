@@ -12,6 +12,8 @@ export type SimCommand =
   | { type: 'moveUnits'; country: number; units: number[]; cell: number }
   | { type: 'stopUnits'; country: number; units: number[] }
   | { type: 'resupply'; country: number; units: number[] }
+  | { type: 'setTactic'; country: number; units: number[]; tactic: 'balanced' | 'assault' | 'hold' }
+  | { type: 'fireSupport'; country: number; units: number[]; air: boolean }
   | { type: 'recruit'; country: number; kind: import('./frame').UnitKindId }
   | { type: 'declareWar'; country: number; target: number }
   | { type: 'proposePeace'; country: number; target: number }

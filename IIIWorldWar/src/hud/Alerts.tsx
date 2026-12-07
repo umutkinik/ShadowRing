@@ -1,5 +1,6 @@
 // Uyarı şeridi: "şimdi ne yapmalıyım?" — her uyarı tıklanınca ilgili ekranı açar.
 
+import { stickyFronts } from '../front/battle';
 import { useMemo } from 'react';
 import { countryName, useLang, useT } from '../i18n';
 import { U, UF } from '../sim/frame';
@@ -64,6 +65,17 @@ export function Alerts() {
         },
       });
     }
+  }
+  // Süren muharebeler: en büyüğüne doğrudan cephe görünümüyle inilir
+  const battles = stickyFronts(units);
+  if (battles.length > 0) {
+    alerts.unshift({
+      id: 'front',
+      icon: 'sword-clash',
+      tone: battles[0].hot ? 'warn' : 'good',
+      text: t(battles[0].hot ? 'front.alert' : 'front.alert.quiet', { n: battles.length }),
+      act: () => useSim.setState({ front: { lon: battles[0].lon, lat: battles[0].lat } }),
+    });
   }
   if (atWar && idle.length > 0 && !detail.autoCommand) {
     alerts.push({

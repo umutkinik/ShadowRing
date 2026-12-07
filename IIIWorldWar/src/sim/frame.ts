@@ -136,6 +136,7 @@ export type GameEvent =
   | { type: 'landing'; country: number; cell: number }
   | { type: 'landingFailed'; country: number; cell: number }
   | { type: 'orderFailed'; country: number; reason: string }
+  | { type: 'fireSupport'; country: number; cell: number; air: boolean }
   | { type: 'nuclearStrike'; by: number; target: number; cell: number; intercepted: boolean }
   | { type: 'sanctionImposed'; from: number; to: number }
   | { type: 'armsSent'; from: number; to: number }

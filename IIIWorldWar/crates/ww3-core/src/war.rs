@@ -109,6 +109,12 @@ pub enum GameEvent {
         country: u16,
         reason: String,
     },
+    /// Oyuncunun çağırdığı ateş desteği hedefi vurdu
+    FireSupport {
+        country: u16,
+        cell: u32,
+        air: bool,
+    },
     NuclearStrike {
         by: u16,
         target: u16,

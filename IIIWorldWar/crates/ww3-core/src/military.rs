@@ -184,7 +184,52 @@ pub struct Unit {
     pub retreating: bool,
     /// Bağlı olduğu ordu (0 = atanmamış / yedek)
     pub army: u8,
+    /// Muharebe taktiği (cephe görünümünden verilir)
+    pub tactic: Tactic,
+    /// Ateş desteği (topçu ateşi / hava saldırısı) yeniden kullanılabileceği tick
+    pub ability_ready: u32,
 }
+
+/// Muharebe taktiği: birliğin çatışmada nasıl dövüşeceği.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tactic {
+    #[default]
+    Balanced,
+    /// Taarruz: daha sert vurur, daha çok kayıp verir, savunması zayıflar
+    Assault,
+    /// Siper: yerinde tutunur; savunma güçlü, saldırı zayıf, kayıp az
+    Hold,
+}
+
+impl Tactic {
+    pub fn attack(self) -> f32 {
+        match self {
+            Tactic::Balanced => 1.0,
+            Tactic::Assault => 1.3,
+            Tactic::Hold => 0.6,
+        }
+    }
+    pub fn defense(self) -> f32 {
+        match self {
+            Tactic::Balanced => 1.0,
+            Tactic::Assault => 0.85,
+            Tactic::Hold => 1.25,
+        }
+    }
+    /// Saldırırken verilen kayıp çarpanı
+    pub fn losses(self) -> f32 {
+        match self {
+            Tactic::Balanced => 1.0,
+            Tactic::Assault => 1.35,
+            Tactic::Hold => 0.6,
+        }
+    }
+}
+
+/// Topçu ateşinin bekleme süresi (saat) ve hava saldırısınınki.
+pub const BARRAGE_COOLDOWN: u32 = 48;
+pub const STRIKE_COOLDOWN: u32 = 72;
 
 /// Ordu duruşu: birlikleri kim yönetir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
