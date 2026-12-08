@@ -392,20 +392,24 @@ const ARROW_FRAG = /* glsl */ `
 
 // Muharebe efektleri: namlu/patlama parlaması → genişleyen duman (ekrana dönük, zamanla döngüsel)
 const FX_VERT = /* glsl */ `
-  attribute vec4 aInfo; // tohum, boyut çarpanı, -, -
+  attribute vec4 aInfo; // tohum, boyut çarpanı, kip (0 patlama · 1 toz · 2 dümen suyu · 3 namlu alevi), -
   uniform vec2 uSize;
   uniform float uTime;
   varying vec2 vUv;
   varying float vT;
   varying float vSeed;
+  varying float vMode;
   void main() {
     vUv = uv;
     vSeed = aInfo.x;
-    vT = fract(uTime * (0.55 + aInfo.x * 0.6) + aInfo.x * 7.31);
+    vMode = aInfo.z;
+    float speed = aInfo.z > 2.5 ? 3.4 : aInfo.z > 0.5 ? 1.1 : 0.55 + aInfo.x * 0.6;
+    vT = fract(uTime * speed + aInfo.x * 7.31);
     vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
     float grow = 0.35 + 0.9 * smoothstep(0.0, 1.0, vT);
     mv.xy += position.xy * uSize * aInfo.y * grow;
-    mv.y += uSize.y * vT * 0.5;           // duman yükselir
+    // Duman yükselir; toz ve dümen suyu yere yakın kalır
+    mv.y += uSize.y * vT * (aInfo.z > 0.5 ? 0.12 : 0.5);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -413,6 +417,7 @@ const FX_FRAG = /* glsl */ `
   varying vec2 vUv;
   varying float vT;
   varying float vSeed;
+  varying float vMode;
   float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float vn(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -425,6 +430,23 @@ const FX_FRAG = /* glsl */ `
     float n = vn(p * 3.0 + vSeed * 40.0 + vec2(0.0, -vT * 2.0)) * 0.6 + vn(p * 7.0 - vSeed * 13.0) * 0.4;
     float r = length(p) + (n - 0.5) * 0.45;
     if (r > 1.0) discard;
+    if (vMode > 2.5) {
+      // Namlu alevi: kısa, parlak çakım
+      float f = (1.0 - smoothstep(0.0, 0.22, vT)) * (1.0 - smoothstep(0.0, 0.9, r));
+      if (f < 0.02) discard;
+      gl_FragColor = vec4(vec3(1.9, 1.5, 0.8) * f, f);
+      #include <colorspace_fragment>
+      return;
+    }
+    if (vMode > 0.5) {
+      // Paletlerin kaldırdığı toz (1) ya da geminin dümen suyu (2)
+      vec3 c = vMode > 1.5 ? vec3(0.82, 0.9, 0.92) : mix(vec3(0.52, 0.45, 0.34), vec3(0.66, 0.6, 0.5), n);
+      float a = (1.0 - smoothstep(0.25, 1.0, r)) * (1.0 - vT) * (vMode > 1.5 ? 0.5 : 0.42);
+      if (a < 0.02) discard;
+      gl_FragColor = vec4(c, a);
+      #include <colorspace_fragment>
+      return;
+    }
     // İlk %16: parlak patlama; sonrası: yükselip sönen duman
     float flash = 1.0 - smoothstep(0.0, 0.16, vT);
     float body = 1.0 - smoothstep(0.3, 1.0, r);
@@ -451,6 +473,8 @@ function shadowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+const MAX_TRACERS = 3000;
+
 // =====================================================================================
 
 export class UnitLayer {
@@ -474,6 +498,10 @@ export class UnitLayer {
   private readonly battleMat: THREE.ShaderMaterial;
   private readonly shadowMat: THREE.MeshBasicMaterial;
   private readonly lines: THREE.LineSegments;
+  /** Çatışan birliklerden hedefe uzanan mermi izleri */
+  private readonly tracers: THREE.LineSegments;
+  private readonly tPos = new Float32Array(MAX_TRACERS * 6);
+  private readonly tCol = new Float32Array(MAX_TRACERS * 6);
   private capacity = 0;
 
   private readonly tints: THREE.Color[];
@@ -560,6 +588,15 @@ export class UnitLayer {
     );
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 5;
+    const tgeo = new THREE.BufferGeometry();
+    tgeo.setAttribute('position', new THREE.BufferAttribute(this.tPos, 3));
+    tgeo.setAttribute('color', new THREE.BufferAttribute(this.tCol, 3));
+    this.tracers = new THREE.LineSegments(
+      tgeo,
+      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }),
+    );
+    this.tracers.frustumCulled = false;
+    this.tracers.renderOrder = 18;
     this.ensureCapacity(2048);
   }
 
@@ -608,7 +645,7 @@ export class UnitLayer {
     this.fx.count = 0;
     this.fx.frustumCulled = false;
     this.fx.renderOrder = 19;
-    this.group.add(this.shadows, this.arrows, ...this.models, this.lines, this.fx, this.battles, this.counters);
+    this.group.add(this.shadows, this.arrows, ...this.models, this.lines, this.tracers, this.fx, this.battles, this.counters);
     this.capacity = cap;
   }
 
@@ -749,6 +786,15 @@ export class UnitLayer {
     const perCluster = distance < 30 ? 4 : distance < 55 ? 2 : 1;
     let nArrows = 0;
     let nFx = 0;
+    let nTr = 0;
+    const fxCap = this.fx.instanceMatrix.count;
+    const fxAt = (x: number, y: number, z: number, seed: number, size: number, mode: number) => {
+      if (nFx >= fxCap) return;
+      this.m.makeTranslation(x, y, z);
+      this.fx.setMatrixAt(nFx, this.m);
+      this.aFx.setXYZW(nFx, seed, size, mode, 0);
+      nFx++;
+    };
     const arrowW = 9 * worldPerPx;
     const order = [2, 1, 0, 3, 4, 5]; // baskın tür: zırh > mekanize > piyade > topçu > hava > deniz
 
@@ -857,6 +903,46 @@ export class UnitLayer {
           }
           const gy = k === 5 ? 0.01 : this.heightAt(wx, wz);
           const y = k === 4 ? gy + 1.2 * modelScale + 0.1 : gy + lift;
+          const seed = (phase / 6.283 + 0.13) % 1;
+          if (moving && !engaged && k <= 3 && k !== 0) {
+            // Araçların arkasında toz
+            fxAt(wx - 0.5 * s * cos, gy + 0.03 * s, wz + 0.5 * s * sin, seed, 0.5, 1);
+          } else if (moving && k === 5) {
+            // Geminin dümen suyu
+            fxAt(wx - 0.75 * s * cos, 0.015, wz + 0.75 * s * sin, seed, 0.6, 2);
+            fxAt(wx - 1.15 * s * cos, 0.015, wz + 1.15 * s * sin, (seed + 0.5) % 1, 0.75, 2);
+          }
+          if (engaged && c.battle && k <= 3) {
+            // Namlu alevi + hedefe uzanan mermi izleri (topçuda kavisli)
+            let bx = c.battle[0];
+            if (bx - wx > 180) bx -= 360;
+            else if (wx - bx > 180) bx += 360;
+            const bz = c.battle[1];
+            const by = this.heightAt(bx, bz) + 0.05 * s;
+            const my = gy + (k === 0 ? 0.22 : 0.3) * s;
+            const mx = wx + 0.45 * s * cos;
+            const mz = wz - 0.45 * s * sin;
+            fxAt(mx, my, mz, seed, k === 3 || k === 2 ? 0.75 : 0.42, 3);
+            const shots = k === 0 || k === 1 ? 5 : 2;
+            const arc = k === 3 ? 1.1 * s : 0;
+            for (let j = 0; j < shots && nTr < MAX_TRACERS; j++) {
+              const u = (time * (k === 3 ? 0.9 : 2.4) + phase + j * 0.31) % 1;
+              const u0 = Math.max(0, u - (k === 3 ? 0.14 : 0.3));
+              // Hedef çevresine dağılım
+              const jx = bx + Math.sin(phase * 3 + j * 2.1) * 0.25 * s;
+              const jz = bz + Math.cos(phase * 5 + j * 1.3) * 0.25 * s;
+              const at = (q: number, o: number) => {
+                this.tPos[o] = mx + (jx - mx) * q;
+                this.tPos[o + 1] = my + (by - my) * q + Math.sin(q * Math.PI) * arc;
+                this.tPos[o + 2] = mz + (jz - mz) * q;
+              };
+              at(u0, nTr * 6);
+              at(u, nTr * 6 + 3);
+              const fade = Math.sin(u * Math.PI);
+              this.tCol.set([0.5 * fade, 0.35 * fade, 0.12 * fade, 2.4 * fade, 1.9 * fade, 0.8 * fade], nTr * 6);
+              nTr++;
+            }
+          }
           this.q.setFromAxisAngle(this.up, yaw);
           if (roll) this.q.multiply(this.rollQ.setFromAxisAngle(this.xAxis, roll));
           this.m.compose(this.v.set(wx, y, wz), this.q, this.sc.setScalar(s));
@@ -895,6 +981,9 @@ export class UnitLayer {
     this.fx.count = nFx;
     this.fx.instanceMatrix.needsUpdate = true;
     this.aFx.needsUpdate = true;
+    this.tracers.geometry.setDrawRange(0, nTr * 2);
+    this.tracers.geometry.attributes.position.needsUpdate = true;
+    this.tracers.geometry.attributes.color.needsUpdate = true;
     this.lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
     this.lines.computeLineDistances();
   }
