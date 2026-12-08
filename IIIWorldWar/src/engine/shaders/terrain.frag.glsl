@@ -234,9 +234,15 @@ void main() {
   } else {
     nt.xy *= uReliefStrength * (1.0 + 0.9 * nearK);
     // İnce yüzey dokusu (yalnızca yakında)
-    vec2 dv = vWorld.xz * 26.0;
-    float d0 = vnoise(dv);
-    nt.xy += vec2(d0 - vnoise(dv + vec2(0.35, 0.0)), d0 - vnoise(dv + vec2(0.0, 0.35))) * 0.55 * nearK;
+    // İki ölçekli gürültü eğimi: orta ölçek tepecikler + ince pürüz. Eğimli arazide daha güçlü,
+    // böylece yükseklik verisinin çözünürlüğü bittiği yerde de topografya okunur.
+    vec2 dv = vWorld.xz * 9.0;
+    float d0 = fbm(dv);
+    vec2 g1 = vec2(d0 - fbm(dv + vec2(0.3, 0.0)), d0 - fbm(dv + vec2(0.0, 0.3)));
+    vec2 dw = vWorld.xz * 34.0;
+    float d1 = vnoise(dw);
+    vec2 g2 = vec2(d1 - vnoise(dw + vec2(0.35, 0.0)), d1 - vnoise(dw + vec2(0.0, 0.35)));
+    nt.xy += (g1 * (1.1 + 5.0 * steep) + g2 * 0.5) * nearK;
   }
   // Tanjant uzayı: x = doğu (+X), y = kuzey (−Z), z = yukarı (+Y)
   vec3 N = normalize(vec3(nt.x, max(nt.z, 0.05), -nt.y));

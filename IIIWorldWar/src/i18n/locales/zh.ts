@@ -47,8 +47,8 @@ export const zh: Messages = {
   'status.coordinates': '坐标',
   'status.region': '领土',
   'status.intlWaters': '国际水域',
-  'status.help1': "左键：选择 · 左键拖动：框选 · 右键：移动 / 进攻",
-  'status.help2': "右/中键拖动、WASD：平移 · 滚轮：缩放 · 空格：暂停",
+  'status.help1': "左键：选择 / 下令 · 左键拖动：框选 · 右键：移动 / 攻击",
+  'status.help2': "Shift+左键拖动、右键/中键拖动、WASD：平移 · 滚轮：缩放 · 空格：暂停",
 
   'settings.title': '设置',
   'settings.storeNative': 'settings.json',

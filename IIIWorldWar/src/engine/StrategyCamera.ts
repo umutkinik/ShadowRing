@@ -3,7 +3,8 @@
 
 import * as THREE from 'three';
 
-export const MIN_DISTANCE = 2.2;
+// Ağ ve yükseklik verisinin çözünürlüğü bundan yakını kaldırmaz (yüzey köşeli, düz görünür)
+export const MIN_DISTANCE = 4.2;
 export const MAX_DISTANCE = 240;
 const NEAR_TILT = THREE.MathUtils.degToRad(52); // dikeyden sapma, yakın
 const FAR_TILT = THREE.MathUtils.degToRad(6); // uzak (neredeyse tepeden)

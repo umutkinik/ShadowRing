@@ -262,11 +262,40 @@ export class WorldMap {
 
   /** Verilen dünya noktasındaki arazi yüksekliği (dünya birimi, deniz = 0). */
   heightAt(x: number, z: number): number {
+    // Çizilen ağla birebir aynı yüzey: yükseklik ağın köşelerinde örneklenir ve üçgen içinde
+    // doğrusal aradeğerlenir. Dokudan doğrudan okumak, köşeler arasında ağın üstünde ya da altında
+    // kalan değerler verir — birlikler araziye gömülür ya da havada durur.
+    const [sx, sy] = SEGMENTS[this.quality ?? 'high'];
+    const gx = ((((x + 180) / 360) % 1) + 1) % 1 * sx;
+    const gy = Math.min(Math.max((z + 90) / 180, 0), 0.999999) * sy;
+    const ix = Math.min(Math.floor(gx), sx - 1);
+    const iy = Math.min(Math.floor(gy), sy - 1);
+    const s = gx - ix;
+    const t = gy - iy;
+    const ha = this.vertexHeight(ix / sx, iy / sy);
+    const hb = this.vertexHeight(ix / sx, (iy + 1) / sy);
+    const hc = this.vertexHeight((ix + 1) / sx, (iy + 1) / sy);
+    const hd = this.vertexHeight((ix + 1) / sx, iy / sy);
+    // PlaneGeometry hücreyi (a,b,d) ve (b,c,d) üçgenlerine böler
+    const h = s + t <= 1 ? ha + s * (hd - ha) + t * (hb - ha) : hc + (1 - s) * (hb - hc) + (1 - t) * (hd - hc);
+    return h * METERS_TO_UNITS * this.exaggeration;
+  }
+
+  /** Ağ köşesindeki yükseklik (metre, deniz = 0): GPU'daki çift doğrusal doku örneklemesinin eşi. */
+  private vertexHeight(u: number, v: number): number {
     const { width, height, data } = this.heights;
-    const u = (((x + 180) / 360) % 1 + 1) % 1;
-    const v = Math.min(Math.max((z + 90) / 180, 0), 0.999999);
-    const h = decodeHeight(data[Math.floor(v * height) * width + Math.floor(u * width)]);
-    return Math.max(h, 0) * METERS_TO_UNITS * this.exaggeration;
+    const fx = u * width - 0.5;
+    const fy = Math.min(Math.max(v * height - 0.5, 0), height - 1);
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const y1 = Math.min(y0 + 1, height - 1);
+    const xa = ((x0 % width) + width) % width;
+    const xb = (xa + 1) % width;
+    const top = data[y0 * width + xa] * (1 - tx) + data[y0 * width + xb] * tx;
+    const bot = data[y1 * width + xa] * (1 - tx) + data[y1 * width + xb] * tx;
+    return Math.max(decodeHeight(top * (1 - ty) + bot * ty), 0);
   }
 
   /** Verilen dünya noktasındaki ülke ID'si (0 = deniz). */

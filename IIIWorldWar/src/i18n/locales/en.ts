@@ -47,8 +47,8 @@ export const en = {
   'status.coordinates': 'Coordinates',
   'status.region': 'Territory',
   'status.intlWaters': 'International waters',
-  'status.help1': "LMB: select · LMB-drag: box-select · RMB: move / attack",
-  'status.help2': "RMB/MMB-drag, WASD: pan · Wheel: zoom · Space: pause",
+  'status.help1': "LEFT: select / order · LEFT-drag: box select · RIGHT: move / attack",
+  'status.help2': "Shift+LEFT-drag, RIGHT/MIDDLE-drag, WASD: pan · Wheel: zoom · Space: pause",
 
   'settings.title': 'Settings',
   'settings.storeNative': 'settings.json',

@@ -46,8 +46,8 @@ export const ru: Messages = {
   'status.coordinates': 'Координаты',
   'status.region': 'Территория',
   'status.intlWaters': 'Международные воды',
-  'status.help1': "ЛКМ: выбор · ЛКМ-рамка: выделение · ПКМ: движение / атака",
-  'status.help2': "ПКМ/СКМ, WASD: сдвиг · Колесо: масштаб · Пробел: пауза",
+  'status.help1': "ЛКМ: выбор / приказ · ЛКМ-перетаскивание: рамка · ПКМ: движение / атака",
+  'status.help2': "Shift+ЛКМ, ПКМ/СКМ-перетаскивание, WASD: сдвиг · Колесо: масштаб · Пробел: пауза",
 
   'settings.title': 'Настройки',
   'settings.storeNative': 'settings.json',

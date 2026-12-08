@@ -46,8 +46,8 @@ export const tr: Messages = {
   'status.coordinates': 'Koordinat',
   'status.region': 'Bölge',
   'status.intlWaters': 'Uluslararası sular',
-  'status.help1': "SOL: seç · SOL-sürükle: kutu seçimi · SAĞ: hareket / saldırı",
-  'status.help2': "SAĞ/ORTA-sürükle, WASD: kaydır · Teker: yakınlaş · Boşluk: duraklat",
+  'status.help1': "SOL: seç / emir · SOL-sürükle: kutu seçimi · SAĞ: hareket / saldırı",
+  'status.help2': "Shift+SOL-sürükle, SAĞ/ORTA-sürükle, WASD: kaydır · Teker: yakınlaş · Boşluk: duraklat",
 
   'settings.title': 'Ayarlar',
   'settings.storeNative': 'settings.json',

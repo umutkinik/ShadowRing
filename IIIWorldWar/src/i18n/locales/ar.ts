@@ -47,8 +47,8 @@ export const ar: Messages = {
   'status.coordinates': 'الإحداثيات',
   'status.region': 'الإقليم',
   'status.intlWaters': 'مياه دولية',
-  'status.help1': "الأيسر: تحديد · سحب الأيسر: تحديد مربع · الأيمن: تحرك / هجوم",
-  'status.help2': "سحب الأيمن/الأوسط، WASD: تحريك · العجلة: تكبير · مسافة: إيقاف",
+  'status.help1': "يسار: تحديد / أمر · سحب يسار: تحديد بالمربع · يمين: تحرك / هجوم",
+  'status.help2': "Shift+سحب يسار، سحب يمين/أوسط، WASD: تحريك · العجلة: تكبير · مسافة: إيقاف",
 
   'settings.title': 'الإعدادات',
   'settings.storeNative': 'settings.json',
