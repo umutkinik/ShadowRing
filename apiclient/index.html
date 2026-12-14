@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postacı</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --panel: #ffffff; --line: #dedcd6; --text: #1c1b19; --muted: #6d6a63;
+    --accent: #d9622b; --accent-text: #fff; --hover: #efede8; --field: #ffffff;
+    --ok: #1f8a4c; --warn: #b7791f; --err: #c53030;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b1a; --panel: #242423; --line: #3a3936; --text: #ecebe7; --muted: #9c998f;
+      --hover: #2e2e2c; --field: #1b1b1a; --ok: #4cc27e; --warn: #e0a84a; --err: #f07070;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); display: flex; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  input, select, textarea { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; outline: none; min-width: 0; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.ghost { border-color: transparent; background: none; color: var(--muted); padding: 4px 6px; }
+  button.ghost:hover { color: var(--text); background: var(--hover); }
+
+  aside { width: 260px; flex: none; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .brand { padding: 12px 14px; font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  .list { flex: 1; overflow: auto; padding: 4px 6px 10px; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .item:hover { background: var(--hover); }
+  .item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .del { visibility: hidden; }
+  .item:hover .del { visibility: visible; }
+  .m { font: 600 10px var(--mono); width: 44px; flex: none; }
+  .m.GET { color: var(--ok); } .m.POST { color: var(--warn); } .m.PUT, .m.PATCH { color: #4a7fd6; } .m.DELETE { color: var(--err); }
+  .empty { color: var(--muted); padding: 14px 10px; }
+
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  .bar { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .bar select { font-weight: 600; flex: none; }
+  .bar #url { flex: 1; font-family: var(--mono); }
+  .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 10px; color: var(--muted); }
+  .tab:hover { background: none; color: var(--text); }
+  .tab.on { color: var(--text); border-bottom-color: var(--accent); }
+  .count { font-size: 11px; color: var(--accent); margin-left: 3px; }
+  .pane { padding: 12px; overflow: auto; }
+  #reqPane { flex: 0 0 auto; height: 34%; min-height: 150px; border-bottom: 1px solid var(--line); }
+  .kv { display: grid; grid-template-columns: 20px 1fr 1.6fr 26px; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .kv input[type=text] { font-family: var(--mono); font-size: 12px; }
+  textarea { width: 100%; height: calc(100% - 40px); min-height: 90px; font-family: var(--mono); font-size: 12px; resize: none; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .row label { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+
+  #resp { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .meta { display: flex; gap: 14px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+  .meta .spacer { flex: 1; }
+  .status { font-weight: 700; }
+  .s2 { color: var(--ok); } .s3 { color: var(--warn); } .s4, .s5 { color: var(--err); }
+  #respBody { flex: 1; margin: 0; padding: 12px; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  #respBody.err { color: var(--err); }
+  table { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
+  td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; word-break: break-all; }
+  td:first-child { color: var(--muted); white-space: nowrap; width: 1%; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">Postacı <button id="newBtn" title="Yeni istek">+ Yeni</button></div>
+  <div class="tabs" style="padding:0 6px">
+    <button class="tab on" data-side="saved">Kayıtlı</button>
+    <button class="tab" data-side="history">Geçmiş</button>
+  </div>
+  <div class="list" id="sideList"></div>
+</aside>
+
+<main>
+  <div class="bar">
+    <select id="method" aria-label="Metot">
+      <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+      <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+    </select>
+    <input id="url" type="text" placeholder="https://api.ornek.com/v1/kayitlar  —  {{degisken}} kullanabilirsin" spellcheck="false" autocomplete="off">
+    <button class="primary" id="send">Gönder</button>
+    <button id="save">Kaydet</button>
+    <button id="curl" title="cURL komutu olarak kopyala">cURL</button>
+  </div>
+
+  <div class="tabs" id="reqTabs">
+    <button class="tab on" data-tab="params">Parametreler<span class="count" id="cParams"></span></button>
+    <button class="tab" data-tab="headers">Başlıklar<span class="count" id="cHeaders"></span></button>
+    <button class="tab" data-tab="body">Gövde</button>
+    <button class="tab" data-tab="auth">Yetkilendirme</button>
+    <button class="tab" data-tab="env">Değişkenler<span class="count" id="cEnv"></span></button>
+    <button class="tab" data-tab="opts">Ayarlar</button>
+  </div>
+
+  <div class="pane" id="reqPane">
+    <div data-pane="params"><div id="kvParams"></div></div>
+    <div data-pane="headers" class="hide"><div id="kvHeaders"></div></div>
+    <div data-pane="body" class="hide" style="height:100%">
+      <div class="row">
+        <label for="bodyType">Tür</label>
+        <select id="bodyType">
+          <option value="none">Yok</option>
+          <option value="json">JSON</option>
+          <option value="text">Düz metin</option>
+          <option value="form">Form (urlencoded)</option>
+        </select>
+        <button id="fmt" class="ghost">JSON'u biçimlendir</button>
+      </div>
+      <textarea id="body" spellcheck="false" placeholder='{"anahtar": "değer"}'></textarea>
+    </div>
+    <div data-pane="auth" class="hide">
+      <div class="row">
+        <label for="authType">Tür</label>
+        <select id="authType">
+          <option value="none">Yok</option>
+          <option value="bearer">Bearer Token</option>
+          <option value="basic">Basic Auth</option>
+        </select>
+      </div>
+      <div class="row" id="authBearer"><input id="token" type="text" placeholder="Token" style="flex:1;font-family:var(--mono)" spellcheck="false"></div>
+      <div class="row" id="authBasic">
+        <input id="user" type="text" placeholder="Kullanıcı adı" autocomplete="off">
+        <input id="pass" type="password" placeholder="Parola" autocomplete="off">
+      </div>
+    </div>
+    <div data-pane="env" class="hide">
+      <p class="hint">Burada tanımladığın değişkenleri URL, başlık, gövde ve yetkilendirmede <code>{{ad}}</code> biçiminde kullanabilirsin.</p>
+      <div id="kvEnv"></div>
+    </div>
+    <div data-pane="opts" class="hide">
+      <div class="row"><label><input type="checkbox" id="verify"> SSL sertifikasını doğrula</label></div>
+      <div class="row"><label><input type="checkbox" id="follow"> Yönlendirmeleri izle</label></div>
+      <div class="row"><label for="timeout">Zaman aşımı (sn)</label><input id="timeout" type="number" min="1" max="600" style="width:80px"></div>
+    </div>
+  </div>
+
+  <div id="resp">
+    <div class="meta">
+      <span class="status" id="status">Yanıt</span>
+      <span id="time"></span><span id="size"></span>
+      <span class="spacer"></span>
+      <button class="tab on" data-rtab="body">Gövde</button>
+      <button class="tab" data-rtab="headers">Başlıklar</button>
+      <button class="ghost" id="copyResp">Kopyala</button>
+    </div>
+    <pre id="respBody">İstek gönderildiğinde yanıt burada görünür.  (⌘/Ctrl + Enter)</pre>
+    <div class="pane hide" id="respHeaders" style="flex:1"></div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(key, fallback) { try { return JSON.parse(localStorage.getItem('postaci.' + key)) ?? fallback; } catch { return fallback; } },
+  set(key, value) { localStorage.setItem('postaci.' + key, JSON.stringify(value)); },
+};
+
+const blank = () => ({
+  id: null, name: '', method: 'GET', url: '', params: [], headers: [],
+  bodyType: 'none', body: '', authType: 'none', token: '', user: '', pass: '',
+});
+let cur = Object.assign(blank(), store.get('current', {}));
+let env = store.get('env', []);
+let saved = store.get('saved', []);
+let history = store.get('history', []);
+let opts = Object.assign({ verify: true, follow: true, timeout: 30 }, store.get('opts', {}));
+let side = 'saved';
+let lastResp = null;
+
+/* ---------- anahtar/değer editörü ---------- */
+function kvEditor(host, rows, onChange, placeholders = ['Anahtar', 'Değer']) {
+  const render = () => {
+    host.textContent = '';
+    const list = rows.concat([{ on: true, k: '', v: '' }]);
+    list.forEach((row, i) => {
+      const isNew = i === rows.length;
+      const line = document.createElement('div');
+      line.className = 'kv';
+      const chk = Object.assign(document.createElement('input'), { type: 'checkbox', checked: row.on !== false });
+      const k = Object.assign(document.createElement('input'), { type: 'text', value: row.k, placeholder: placeholders[0], spellcheck: false });
+      const v = Object.assign(document.createElement('input'), { type: 'text', value: row.v, placeholder: placeholders[1], spellcheck: false });
+      const del = Object.assign(document.createElement('button'), { className: 'ghost', textContent: '✕', title: 'Sil' });
+      if (isNew) { chk.style.visibility = 'hidden'; del.style.visibility = 'hidden'; }
+      const edit = (field, el) => el.addEventListener('input', () => {
+        if (isNew && rows.length === i) {
+          rows.push(row);
+          row[field] = el.value;
+          onChange();
+          render();
+          const again = host.children[i].querySelectorAll('input[type=text]')[field === 'k' ? 0 : 1];
+          again.focus(); again.setSelectionRange(again.value.length, again.value.length);
+          return;
+        }
+        row[field] = el.value; onChange();
+      });
+      edit('k', k); edit('v', v);
+      chk.addEventListener('change', () => { row.on = chk.checked; onChange(); });
+      del.addEventListener('click', () => { rows.splice(i, 1); onChange(); render(); });
+      line.append(chk, k, v, del);
+      host.append(line);
+    });
+  };
+  render();
+}
+
+const active = (rows) => rows.filter((r) => r.on !== false && r.k.trim() !== '');
+
+function persist() {
+  store.set('current', cur); store.set('env', env); store.set('opts', opts);
+  $('cParams').textContent = active(cur.params).length || '';
+  $('cHeaders').textContent = active(cur.headers).length || '';
+  $('cEnv').textContent = active(env).length || '';
+}
+
+function loadIntoForm() {
+  $('method').value = cur.method; $('url').value = cur.url;
+  $('bodyType').value = cur.bodyType; $('body').value = cur.body;
+  $('authType').value = cur.authType; $('token').value = cur.token;
+  $('user').value = cur.user; $('pass').value = cur.pass;
+  $('verify').checked = opts.verify; $('follow').checked = opts.follow; $('timeout').value = opts.timeout;
+  kvEditor($('kvParams'), cur.params, persist);
+  kvEditor($('kvHeaders'), cur.headers, persist, ['Başlık', 'Değer']);
+  kvEditor($('kvEnv'), env, persist, ['Değişken adı', 'Değer']);
+  syncAuth(); syncBody(); persist();
+}
+function syncAuth() {
+  $('authBearer').classList.toggle('hide', cur.authType !== 'bearer');
+  $('authBasic').classList.toggle('hide', cur.authType !== 'basic');
+}
+function syncBody() {
+  $('body').classList.toggle('hide', cur.bodyType === 'none');
+  $('fmt').classList.toggle('hide', cur.bodyType !== 'json');
+}
+
+const bind = (id, field, target = () => cur, event = 'input', after) => $(id).addEventListener(event, (e) => {
+  const el = e.target;
+  target()[field] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) || 30 : el.value;
+  if (after) after();
+  persist();
+});
+bind('method', 'method', undefined, 'change'); bind('url', 'url'); bind('body', 'body');
+bind('bodyType', 'bodyType', undefined, 'change', syncBody);
+bind('authType', 'authType', undefined, 'change', syncAuth);
+bind('token', 'token'); bind('user', 'user'); bind('pass', 'pass');
+bind('verify', 'verify', () => opts, 'change'); bind('follow', 'follow', () => opts, 'change'); bind('timeout', 'timeout', () => opts);
+
+/* ---------- isteği derle ---------- */
+function subst(text) {
+  const map = Object.fromEntries(active(env).map((r) => [r.k.trim(), r.v]));
+  return String(text).replace(/\{\{\s*([^}\s]+)\s*\}\}/g, (whole, name) => (name in map ? map[name] : whole));
+}
+function utf8b64(text) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+}
+function build() {
+  let url = subst(cur.url.trim());
+  const query = active(cur.params).map((r) => encodeURIComponent(subst(r.k.trim())) + '=' + encodeURIComponent(subst(r.v))).join('&');
+  if (query) {
+    const hashAt = url.indexOf('#');
+    const hash = hashAt >= 0 ? url.slice(hashAt) : '';
+    if (hashAt >= 0) url = url.slice(0, hashAt);
+    url += (url.includes('?') ? '&' : '?') + query + hash;
+  }
+  const headers = active(cur.headers).map((r) => [subst(r.k.trim()), subst(r.v)]);
+  const has = (name) => headers.some(([k]) => k.toLowerCase() === name);
+  let body = null;
+  if (cur.bodyType !== 'none' && !['GET', 'HEAD'].includes(cur.method)) {
+    body = subst(cur.body);
+    const type = { json: 'application/json', text: 'text/plain', form: 'application/x-www-form-urlencoded' }[cur.bodyType];
+    if (!has('content-type')) headers.push(['Content-Type', type]);
+  }
+  if (!has('authorization')) {
+    if (cur.authType === 'bearer' && cur.token) headers.push(['Authorization', 'Bearer ' + subst(cur.token)]);
+    if (cur.authType === 'basic') headers.push(['Authorization', 'Basic ' + utf8b64(subst(cur.user) + ':' + subst(cur.pass))]);
+  }
+  return { method: cur.method, url, headers, body, verify: opts.verify, followRedirects: opts.follow, timeout: opts.timeout };
+}
+
+/* ---------- gönder ---------- */
+function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB'; }
+
+function showResponse(res) {
+  lastResp = res;
+  const out = $('respBody'), st = $('status');
+  $('respHeaders').textContent = '';
+  if (res.error) {
+    st.textContent = 'Hata'; st.className = 'status s5';
+    $('time').textContent = ''; $('size').textContent = '';
+    out.classList.add('err'); out.textContent = res.error;
+    return;
+  }
+  st.textContent = res.status + ' ' + res.statusText;
+  st.className = 'status s' + String(res.status)[0];
+  $('time').textContent = res.timeMs + ' ms';
+  $('size').textContent = fmtSize(res.size) + (res.truncated ? ' (kesildi)' : '');
+  out.classList.remove('err');
+  let text = res.body;
+  if (res.binary) text = '[İkili içerik — base64]\n' + res.body;
+  else { try { text = JSON.stringify(JSON.parse(res.body), null, 2); } catch {} }
+  out.textContent = text || '(boş gövde)';
+  const table = document.createElement('table');
+  res.headers.forEach(([k, v]) => {
+    const tr = table.insertRow();
+    tr.insertCell().textContent = k; tr.insertCell().textContent = v;
+  });
+  $('respHeaders').append(table);
+}
+
+async function send() {
+  if (!cur.url.trim()) { $('url').focus(); return; }
+  const btn = $('send');
+  btn.disabled = true; btn.textContent = 'Gönderiliyor…';
+  $('status').textContent = '…'; $('status').className = 'status';
+  let res;
+  try {
+    const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(build()) });
+    res = await r.json();
+  } catch (e) {
+    res = { error: 'Yerel sunucuya ulaşılamadı (server.py çalışıyor mu?): ' + e.message };
+  }
+  btn.disabled = false; btn.textContent = 'Gönder';
+  showResponse(res);
+  history.unshift(Object.assign(structuredClone(cur), { id: null, at: Date.now(), status: res.status || 'ERR' }));
+  history = history.slice(0, 50);
+  store.set('history', history);
+  if (side === 'history') renderSide();
+}
+
+/* ---------- kenar çubuğu ---------- */
+function renderSide() {
+  const host = $('sideList');
+  host.textContent = '';
+  const items = side === 'saved' ? saved : history;
+  if (!items.length) {
+    const p = document.createElement('div');
+    p.className = 'empty';
+    p.textContent = side === 'saved' ? 'Kayıtlı istek yok. “Kaydet” ile ekle.' : 'Henüz istek gönderilmedi.';
+    host.append(p);
+    return;
+  }
+  items.forEach((it, i) => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    const m = Object.assign(document.createElement('span'), { className: 'm ' + it.method, textContent: it.method });
+    const label = side === 'saved' ? it.name : (it.status + ' · ' + it.url);
+    const name = Object.assign(document.createElement('span'), { className: 'name', textContent: label, title: it.url });
+    const del = Object.assign(document.createElement('button'), { className: 'ghost del', textContent: '✕', title: 'Sil' });
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      items.splice(i, 1); store.set(side, items); renderSide();
+    });
+    row.addEventListener('click', () => {
+      cur = Object.assign(blank(), structuredClone(it));
+      if (side === 'history') cur.id = null;
+      delete cur.at; delete cur.status;
+      loadIntoForm();
+    });
+    row.append(m, name, del);
+    host.append(row);
+  });
+}
+
+$('save').addEventListener('click', () => {
+  const name = prompt('İstek adı', cur.name || cur.url);
+  if (!name) return;
+  cur.name = name;
+  const at = saved.findIndex((s) => s.id && s.id === cur.id);
+  if (at >= 0) saved[at] = structuredClone(cur);
+  else { cur.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); saved.unshift(structuredClone(cur)); }
+  store.set('saved', saved); persist();
+  side = 'saved'; setTabs('[data-side]', 'side', side); renderSide();
+});
+$('newBtn').addEventListener('click', () => { cur = blank(); loadIntoForm(); $('url').focus(); });
+
+/* ---------- cURL / kopyalama / biçimlendirme ---------- */
+const sq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => (btn.textContent = old), 1200); }
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); flash(btn, 'Kopyalandı'); }
+  catch { prompt('Kopyala:', text); }
+}
+$('curl').addEventListener('click', (e) => {
+  const q = build();
+  const parts = ['curl -X ' + q.method + ' ' + sq(q.url)];
+  q.headers.forEach(([k, v]) => parts.push('-H ' + sq(k + ': ' + v)));
+  if (q.body !== null && q.body !== '') parts.push('--data-raw ' + sq(q.body));
+  if (!q.verify) parts.push('-k');
+  if (q.followRedirects) parts.push('-L');
+  copy(parts.join(' \\\n  '), e.currentTarget);
+});
+$('copyResp').addEventListener('click', (e) => copy($('respBody').textContent, e.currentTarget));
+$('fmt').addEventListener('click', (e) => {
+  try { cur.body = $('body').value = JSON.stringify(JSON.parse($('body').value), null, 2); persist(); }
+  catch { flash(e.currentTarget, 'Geçersiz JSON'); }
+});
+
+/* ---------- sekmeler / kısayol ---------- */
+function setTabs(selector, attr, value) {
+  document.querySelectorAll(selector).forEach((b) => b.classList.toggle('on', b.dataset[attr] === value));
+}
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+  setTabs('[data-tab]', 'tab', b.dataset.tab);
+  document.querySelectorAll('[data-pane]').forEach((p) => p.classList.toggle('hide', p.dataset.pane !== b.dataset.tab));
+}));
+document.querySelectorAll('[data-rtab]').forEach((b) => b.addEventListener('click', () => {
+  setTabs('[data-rtab]', 'rtab', b.dataset.rtab);
+  $('respBody').classList.toggle('hide', b.dataset.rtab !== 'body');
+  $('respHeaders').classList.toggle('hide', b.dataset.rtab !== 'headers');
+}));
+document.querySelectorAll('[data-side]').forEach((b) => b.addEventListener('click', () => {
+  side = b.dataset.side; setTabs('[data-side]', 'side', side); renderSide();
+}));
+$('send').addEventListener('click', send);
+$('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
+
+loadIntoForm();
+renderSide();
+</script>
+</body>
+</html>
