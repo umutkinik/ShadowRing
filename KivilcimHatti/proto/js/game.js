@@ -158,7 +158,7 @@
     if (p.hp <= 0) {
       p.dead = true; G.state = 'dead'; G.t = 1.1; G.deaths++;
       burst(cx(p), cy(p), 18, '#ff8a2a', 140);
-      KH.telemetry.log('death', { x: Math.round(p.x / T), cp: G.cp, boss: !!G.bossOn });
+      KH.telemetry.log('death', { x: Math.round(p.x / T), room: G.L.roomAt(p.x / T), time: Math.round(G.time), cp: G.cp, mode: p.mode });
     }
   }
 
@@ -207,7 +207,17 @@
     }
   }
 
+  // Ada'nın tamir darbesi: hedef çok yakınsa atış yerine geniş, kısa bir yay vurur (ayrı tuş yok)
+  function swipe() {
+    var p = G.p, A = TUNE.ada, box = { x: p.face > 0 ? cx(p) : cx(p) - A.swipeReach, y: p.y - 8, w: A.swipeReach, h: p.h + 10 }, n = 0;
+    G.enemies.forEach(function (e) { if (!e.dead && inView(e) && overlap(box, e)) { hitEnemy(e, A.swipeDmg, cx(p)); n++; } });
+    if (G.boss && G.boss.state === 'locked' && overlap(box, bossCore())) { hitBoss(A.swipeDmg); n++; }
+    if (!n) return false;
+    p.fireCd = A.swipeCd; p.swipeT = 0.14; KH.haptic(15);
+    return true;
+  }
   function shoot() {
+    if (swipe()) return;
     var p = G.p, sh = TUNE.shot, ox = cx(p) + p.face * 8, oy = p.y + 9, ang = p.face > 0 ? 0 : Math.PI;
     if (S().aimAssist) {
       var cone = (sh.aimCone[G.difficulty] || 30) * Math.PI / 180, best = null, bd = sh.aimRange, list = G.enemies.slice();
@@ -239,7 +249,7 @@
     var p = G.p, maki = p.mode === 'maki', d = maki ? TUNE.maki : TUNE.ada, A = TUNE.ada;
     p.inv = Math.max(0, p.inv - dt); p.hurtT = Math.max(0, p.hurtT - dt);
     p.dodgeCd = Math.max(0, p.dodgeCd - dt); p.fireCd = Math.max(0, p.fireCd - dt);
-    p.shoveT = Math.max(0, (p.shoveT || 0) - dt);
+    p.shoveT = Math.max(0, (p.shoveT || 0) - dt); p.swipeT = Math.max(0, (p.swipeT || 0) - dt);
     var wasDiving = p.diving, dir = (I.right ? 1 : 0) - (I.left ? 1 : 0);
     if (p.lag > 0) { p.lag -= dt; dir = 0; }
 
@@ -642,10 +652,7 @@
 
   function drawWorld() {
     var i, s, L = G.L, p = G.p, t = G.time;
-    // Tünel arka boşluğu
-    R(128 * T, 19 * T, 64 * T, 5 * T, '#0c131d');
-    // Depo arka duvarı
-    R(100 * T, 10 * T, 32 * T, 6 * T, 'rgba(20,32,48,.75)');
+    for (i = 0; i < L.backdrops.length; i++) { s = L.backdrops[i]; R(s[0] * T, s[1] * T, s[2] * T, s[3] * T, s[4]); }
     for (i = 0; i < G.statics.length; i++) {
       s = G.statics[i]; if (!inView(s, 0)) continue;
       R(s.x, s.y, s.w, s.h, COL[s.kind] || '#252f3d');
@@ -786,6 +793,10 @@
     R(x, y + 5, 12, 12, '#ff8a2a'); R(x + (f > 0 ? 3 : 1), y, 8, 6, '#f0d2b0'); R(x + (f > 0 ? 2 : 0), y - 1, 10, 3, '#ff8a2a');
     ctx.strokeStyle = '#c9ccd2'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + (f > 0 ? -1 : 13), y + 10, 4, 0, 6.283); ctx.stroke();
     R(x + (f > 0 ? 10 : -4), y + 8, 6, 3, '#ffd866');
+    if (p.swipeT > 0) {
+      ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.arc(cx(p), y + 10, TUNE.ada.swipeReach - 4, f > 0 ? -1.1 : Math.PI - 1.1, f > 0 ? 1.1 : Math.PI + 1.1, false); ctx.stroke();
+    }
   }
   function drawEnemy(e) {
     var x = e.x, y = e.y, t = G.time, c;

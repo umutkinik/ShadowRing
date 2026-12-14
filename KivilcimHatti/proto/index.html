@@ -72,6 +72,8 @@
   .chip { border: 1px solid var(--line); border-radius: 20px; padding: 3px 10px; font-size: clamp(11px, 3vh, 13px); color: var(--dim); }
   .chip.on { color: var(--ink); border-color: var(--accent); }
   .chip.on::before { content: "◆ "; color: var(--accent); } .chip:not(.on)::before { content: "◇ "; }
+  #logText { width: 100%; height: 38vh; background: #0b1420; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 8px;
+    font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; resize: none; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
   #rotate { z-index: 20; background: #05090f; text-align: center; font-size: 18px; }
   #rotate .ico { font-size: 48px; display: block; margin-bottom: 10px; }
   @media (orientation: portrait) and (max-width: 700px) { body.playing #rotate { display: flex; } }
@@ -119,6 +121,7 @@
   <h2 data-i18n="paused"></h2>
   <button class="btn primary" id="pResume" data-i18n="resume"></button>
   <button class="btn" id="pSet" data-i18n="settings"></button>
+  <button class="btn" id="pLog" data-i18n="test_log"></button>
   <button class="btn" id="pRestart" data-i18n="restart"></button>
   <button class="btn" id="pMenu" data-i18n="to_menu"></button>
 </div></div>
@@ -138,12 +141,21 @@
   <div class="chip on" id="rHidden" data-i18n="badge_hidden" hidden></div>
   <button class="btn primary" id="rReplay" data-i18n="replay"></button>
   <button class="btn" disabled data-i18n="next_locked"></button>
+  <button class="btn" id="rLog" data-i18n="test_log"></button>
   <button class="btn" id="rMenu" data-i18n="to_menu"></button>
+</div></div>
+
+<div id="log" class="screen"><div class="card">
+  <h2 data-i18n="test_log"></h2>
+  <textarea id="logText" readonly dir="ltr"></textarea>
+  <button class="btn" id="lCopy" data-i18n="copy"></button>
+  <button class="btn primary" id="lBack" data-i18n="back"></button>
 </div></div>
 
 <div id="rotate" class="screen"><div><span class="ico">⟳</span><span data-i18n="rotate"></span></div></div>
 
 <script src="js/data.js"></script>
+<script src="js/level.js"></script>
 <script src="js/level-liman.js"></script>
 <script src="js/strings.js"></script>
 <script src="js/platform.js"></script>

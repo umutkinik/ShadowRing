@@ -38,12 +38,12 @@ function botSrc() {
         if (ctx.type === 'door' && (ctx.o.exit || (route === 'service' && G.route !== 'service'))) tap = 3;
       }
       if (tap > 0) { fire = tap !== 2 ? false : true; if (tap === 2) right = false; tap--; if (tap === 0) tap = -60; } else if (tap < 0) tap++;
-      if (route === 'roof' && G.lift.on && p.y > 150 && mx > 1800 && mx < 1900) {
-        const c = G.lift.x + G.lift.w / 2; right = mx < c - 4; left = mx > c + 4; jump = false;
+      const lf = G.lift, sock = k => G.sockets.find(o => o.kind === k), door = G.doors[0];
+      if (route === 'roof' && lf.on && p.y > lf.y1 + 6 && mx > lf.x - 60 && mx < lf.x + lf.w + 40) {
+        const c = lf.x + lf.w / 2; right = mx < c - 4; left = mx > c + 4; jump = false;
       }
-      if (route === 'roof' && !G.cellUsed && mx > 1790 && G.hasCell) { right = false; left = true; }
-      if (route === 'maki' && !G.cellUsed && mx > 1945 && G.hasCell) { right = false; left = true; }
-      if (route === 'service' && G.route !== 'service' && mx > 2062 && mx < 2100 && feet > 250 && feet < 260) { right = false; left = true; }
+      if (want && !G.cellUsed && G.hasCell && mx > sock(want).x + 6) { right = false; left = true; }
+      if (route === 'service' && G.route !== 'service' && mx > door.x + 6 && mx < door.x + 44 && Math.abs(feet - door.y) < 6) { right = false; left = true; }
       if (G.boss) { // boss: çekirdek açıkken yaklaş, süpürmede zıpla
         const b = G.boss; right = left = false;
         if (b.state === 'locked') { if (mx < b.cx - 60) right = true; else if (mx > b.cx + 60) left = true; else if (mx < b.cx) { right = true; if (b.cx - mx > 30) right = false; p.face = 1; } else { left = true; if (mx - b.cx > 30) left = false; p.face = -1; } }
@@ -76,7 +76,7 @@ const m = await page.evaluate(() => runBot('service', { god: false }));
 console.log('mortal service run:', JSON.stringify({ secs: m.secs.toFixed(1), deaths: m.deaths, done: !!m.result, x: m.x, log: m.log }));
 if (shots) {
   await page.evaluate(() => KH.game.debug.manual(false));
-  for (const [name, x] of [['01-iskele', 8], ['02-konteyner', 84], ['03-depo', 104], ['04-rotalar', 150]]) {
+  for (const [name, x] of [['01-iskele', 8], ['02-konteyner', 112], ['03-depo', 154], ['04-rotalar', 200]]) {
     await page.evaluate(([x]) => runBot('maki', { god: true, snapAt: [x] }), [x]);
     await page.evaluate(() => { document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); document.body.classList.add('playing', 'touch'); });
     await page.waitForTimeout(120);

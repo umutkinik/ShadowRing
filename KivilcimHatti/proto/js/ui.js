@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var KH = window.KH, $ = function (id) { return document.getElementById(id); };
-  var sd, screens = ['menu', 'settings', 'pause', 'result'], settingsFrom = 'menu', lastResult = null;
+  var sd, screens = ['menu', 'settings', 'pause', 'result', 'log'], settingsFrom = 'menu', lastResult = null;
 
   function show(id) {
     screens.forEach(function (s) { $(s).classList.toggle('show', s === id); });
@@ -51,6 +51,30 @@
   }
   KH.game.hooks.result = function (r) { lastResult = r; radioSkip(); fillResult(r); KH.audio.rain(false); show('result'); };
 
+  // ---- Test günlüğü: dış oyuncu testinde kopyalanıp nota yapıştırılır (ağa hiçbir şey gönderilmez)
+  var logFrom = 'pause';
+  function buildLog() {
+    var s = sd.settings, ev = KH.telemetry.events, t0 = ev.length ? ev[0].t : Date.now(), out = [];
+    out.push('KIVILCIM HATTI playtest log');
+    out.push('screen ' + window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + ' touch=' + document.body.classList.contains('touch'));
+    out.push('lang=' + s.lang + ' difficulty=' + s.difficulty + ' aimAssist=' + s.aimAssist + ' lefty=' + s.lefty + ' btn=' + s.btnScale + ' fps30=' + s.fps30);
+    var deaths = {}, n = 0;
+    ev.forEach(function (e) { if (e.name === 'death') { deaths[e.data.room] = (deaths[e.data.room] || 0) + 1; n++; } });
+    out.push('deaths=' + n + ' ' + Object.keys(deaths).map(function (k) { return k + ':' + deaths[k]; }).join(' '));
+    out.push('---');
+    ev.forEach(function (e) {
+      var d = Object.keys(e.data).map(function (k) { return k + '=' + e.data[k]; }).join(' ');
+      out.push('+' + ((e.t - t0) / 1000).toFixed(0) + 's ' + e.name + (d ? ' ' + d : ''));
+    });
+    return out.join('\n');
+  }
+  function openLog(from) { logFrom = from; $('logText').value = buildLog(); $('lCopy').textContent = KH.t('copy'); show('log'); }
+  function copyLog() {
+    var ta = $('logText'), done = function () { $('lCopy').textContent = KH.t('copied'); };
+    function fallback() { try { ta.focus(); ta.select(); if (document.execCommand('copy')) done(); } catch (e) { } }
+    try { navigator.clipboard.writeText(ta.value).then(done, fallback); } catch (e) { fallback(); }
+  }
+
   function play(resume) {
     KH.audio.unlock(); radioSkip(); lastResult = null;
     try { var el = document.documentElement; if (el.requestFullscreen && document.body.classList.contains('touch')) el.requestFullscreen().then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () { }); }).catch(function () { }); } catch (e) { }
@@ -92,6 +116,8 @@
     $('pSet').onclick = function () { settingsFrom = 'pause'; show('settings'); };
     $('pResume').onclick = resume; $('pRestart').onclick = function () { play(null); }; $('pMenu').onclick = toMenu;
     $('rReplay').onclick = function () { play(null); }; $('rMenu').onclick = toMenu;
+    $('pLog').onclick = function () { openLog('pause'); }; $('rLog').onclick = function () { openLog('result'); };
+    $('lCopy').onclick = copyLog; $('lBack').onclick = function () { show(logFrom); };
     $('bPause').onclick = pause; $('radioSkip').onclick = radioSkip;
     KH.input.onPause = function () { if ($('pause').classList.contains('show')) resume(); else pause(); };
     KH.input.onSkip = function () { if (!$('radio').hidden) radioSkip(); };

@@ -11,7 +11,8 @@ Hedef motor Unity 6'dır; bu prototip his ve bölüm ayarlarını ucuza denemek 
 | Dosya | İçerik |
 |---|---|
 | `js/data.js` | Tüm his ayarları (hız, zıplama, düşman süreleri, boss). Önce burayı değiştir. |
-| `js/level-liman.js` | Bölüm verisi, karo biriminde: zemin, rotalar, düşmanlar, işçiler, kontrol noktaları. |
+| `js/level.js` | Oda şablonu derleyicisi: yerel koordinatlı odaları uç uca ekler. |
+| `js/level-liman.js` | Bölüm 1'in beş odası (iskele, konteyner, depo ve rotalar, birleşme, rıhtım). |
 | `js/strings.js` | 6 dil anahtar tablosu. RU / zh-Hans / AR / ES deneme çevirisidir. |
 | `js/platform.js` | Kayıt (sürümlü), dil, ses, titreşim, giriş, yerel olay günlüğü. |
 | `js/game.js` | Simülasyon (120 Hz sabit adım) ve çizim. |

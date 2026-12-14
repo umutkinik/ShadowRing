@@ -9,6 +9,7 @@
   ];
   KH.STRINGS = {
     en: {
+      test_log: 'Playtest log', copy: 'Copy', copied: 'Copied',
       title: 'SPARKLINE EXPRESS', chapter1: '1 · The Closing Harbor', proto_note: 'Gray-box prototype · working title',
       play: 'Play', cont: 'Continue from checkpoint', settings: 'Settings', back: 'Back',
       language: 'Language', difficulty: 'Difficulty', diff_story: 'Story', diff_arcade: 'Arcade',
@@ -41,6 +42,7 @@
       next_locked: 'Rail Market — next'
     },
     tr: {
+      test_log: 'Test günlüğü', copy: 'Kopyala', copied: 'Kopyalandı',
       title: 'KIVILCIM HATTI', chapter1: '1 · Kapanan Liman', proto_note: 'Gri kutu prototip · çalışma adı',
       play: 'Oyna', cont: 'Kontrol noktasından devam', settings: 'Ayarlar', back: 'Geri',
       language: 'Dil', difficulty: 'Zorluk', diff_story: 'Hikâye', diff_arcade: 'Arcade',
@@ -73,6 +75,7 @@
       next_locked: 'Ray Pazarı — sırada'
     },
     ru: {
+      test_log: 'Журнал теста', copy: 'Копировать', copied: 'Скопировано',
       title: 'SPARKLINE EXPRESS', chapter1: '1 · Закрытая гавань', proto_note: 'Серый прототип · рабочее название',
       play: 'Играть', cont: 'Продолжить с контрольной точки', settings: 'Настройки', back: 'Назад',
       language: 'Язык', difficulty: 'Сложность', diff_story: 'Сюжет', diff_arcade: 'Аркада',
@@ -105,6 +108,7 @@
       next_locked: 'Рельсовый рынок — далее'
     },
     'zh-Hans': {
+      test_log: '测试日志', copy: '复制', copied: '已复制',
       title: 'SPARKLINE EXPRESS', chapter1: '1 · 封闭的港口', proto_note: '灰盒原型 · 暂定名',
       play: '开始', cont: '从检查点继续', settings: '设置', back: '返回',
       language: '语言', difficulty: '难度', diff_story: '剧情', diff_arcade: '街机',
@@ -137,6 +141,7 @@
       next_locked: '铁轨集市——下一章'
     },
     ar: {
+      test_log: 'سجل الاختبار', copy: 'نسخ', copied: 'تم النسخ',
       title: 'SPARKLINE EXPRESS', chapter1: '١ · الميناء المُغلق', proto_note: 'نموذج أولي رمادي · اسم مؤقت',
       play: 'العب', cont: 'المتابعة من نقطة الحفظ', settings: 'الإعدادات', back: 'رجوع',
       language: 'اللغة', difficulty: 'الصعوبة', diff_story: 'القصة', diff_arcade: 'أركيد',
@@ -169,6 +174,7 @@
       next_locked: 'سوق السكة — التالي'
     },
     es: {
+      test_log: 'Registro de prueba', copy: 'Copiar', copied: 'Copiado',
       title: 'SPARKLINE EXPRESS', chapter1: '1 · El puerto cerrado', proto_note: 'Prototipo de caja gris · título provisional',
       play: 'Jugar', cont: 'Continuar desde el punto de control', settings: 'Ajustes', back: 'Atrás',
       language: 'Idioma', difficulty: 'Dificultad', diff_story: 'Historia', diff_arcade: 'Arcade',
