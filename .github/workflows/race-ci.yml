@@ -1,0 +1,36 @@
+# Yarış oyunu (race/) için denetimler: tip denetimi, birim testler, derleme ve duman testi.
+name: Yarış oyunu CI
+
+on:
+  pull_request:
+    paths: ['race/**', '.github/workflows/race-ci.yml']
+  push:
+    branches: [main]
+    paths: ['race/**', '.github/workflows/race-ci.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: race-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: race
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: race/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke

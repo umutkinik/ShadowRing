@@ -1,0 +1,29 @@
+# Depo talimatları
+
+Bu depoda birbirinden **bağımsız** iki oyun vardır. Biri üzerinde çalışırken diğerine dokunma;
+aralarında kod, varlık ya da bağımlılık paylaşılmaz.
+
+| Klasör | Oyun |
+|---|---|
+| `race/` | İstanbul'da geçen açık dünya yarış oyunu (Three.js, tarayıcı). Aşağıdaki kurallar bu oyun içindir. |
+| `ShadowRing/`, `Golgehalka/`, `web/` | Gölgehalka kule savunma oyunu (Unity ve web sürümü). |
+
+## Yarış oyunu kuralları
+
+1. Three.js ile tarayıcıda çalışan, İstanbul'da geçen özgün bir açık dünya yarış oyunu yapılıyor.
+2. Önce A'dan Z'ye plan, sonra yapım. Her büyük adım (faz) önce kısa bir plan olarak sunulur.
+3. Hedef yüksek görsel kalite: PBR araç materyalleri, gerçekçi ışık ve gölge, post-processing.
+   Performans için LOD ve streaming kullanılır.
+4. Harita gerçek İstanbul verisine (ör. OpenStreetMap) dayanır ve bölge bölge büyütülür.
+5. Başka oyunların isim, logo, araç modeli veya müzikleri kopyalanmaz. Gerçek araç markası, logosu
+   ve adı kullanılmaz. Tüm varlıklar özgün ya da açık lisanslı olur ve `race/ASSETS.md` dosyasına
+   kaydedilir; kaydı olmayan dış varlık depoya girmez.
+6. İletişim, kod yorumları ve commit mesajları Türkçedir.
+
+## Yarış oyununda çalışırken
+
+- Komutlar `race/` içinde çalışır: `npm run typecheck`, `npm test`, `npm run build`, `npm run smoke`.
+- Çizim WebGPU önceliklidir, WebGL 2 yedeklidir. Her değişiklik iki yolda da çalışmalıdır
+  (`?renderer=webgl` WebGL 2 yolunu zorlar). Materyal ve efektler `three/webgpu` ve TSL ile yazılır.
+- Oyun mantığı sabit adımlı döngüde (`src/core/loop.ts`) ilerler; kare süresine bağlı mantık yazılmaz.
+- Yol haritası ve fazların çıkış ölçütleri `race/README.md` içindedir.

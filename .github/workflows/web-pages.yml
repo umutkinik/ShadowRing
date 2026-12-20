@@ -1,11 +1,12 @@
-# Gölgehalka web sürümünü (web/) derleyip GitHub Pages'e yayınlar.
+# Gölgehalka web sürümünü (web/) sitenin köküne, yarış oyununu (race/) /race/ yoluna yayınlar.
+# İki oyun bağımsız derlenir; depo başına tek Pages sitesi olduğu için aynı yayında birleşir.
 # Ön koşul (bir kez): Settings → Pages → Source: "GitHub Actions".
 name: Web → GitHub Pages
 
 on:
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/web-pages.yml']
+    paths: ['web/**', 'race/**', '.github/workflows/web-pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,16 +24,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: web
+          sparse-checkout: |
+            web
+            race
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            race/package-lock.json
       - run: npm ci
         working-directory: web
       - run: npm run build
         working-directory: web
+      - run: npm ci
+        working-directory: race
+      - run: npm run build
+        working-directory: race
+      - name: Yarış oyununu /race/ yoluna yerleştir
+        run: |
+          rm -rf web/dist/race
+          cp -r race/dist web/dist/race
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
